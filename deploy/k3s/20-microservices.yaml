@@ -24,7 +24,7 @@ spec:
       containers:
         - name: web
           image: ghcr.io/shirodora233/campus-space/web:latest
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
           resources:
@@ -86,7 +86,7 @@ spec:
       containers:
         - name: auth-svc
           image: ghcr.io/shirodora233/campus-space/auth-svc:latest
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8001
           env:
@@ -156,7 +156,7 @@ spec:
       containers:
         - name: core-svc
           image: ghcr.io/shirodora233/campus-space/core-svc:latest
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8002
           env:
@@ -259,7 +259,7 @@ spec:
       containers:
         - name: worker-svc
           image: ghcr.io/shirodora233/campus-space/worker-svc:latest
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8003
           env:

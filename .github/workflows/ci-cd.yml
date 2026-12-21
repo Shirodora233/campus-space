@@ -98,11 +98,20 @@ jobs:
             set -euo pipefail
             TAG="${{ github.sha }}"
             PREFIX="${{ env.IMAGE_PREFIX }}"
+            for img in auth-svc core-svc worker-svc web; do
+              for attempt in 1 2 3; do
+                echo "Pulling ${PREFIX}/${img}:${TAG} (attempt ${attempt})..."
+                if timeout 45 crictl pull "${PREFIX}/${img}:${TAG}"; then
+                  break
+                fi
+                sleep 3
+              done
+            done
             kubectl -n app-prod set image deployment/auth-svc auth-svc=${PREFIX}/auth-svc:${TAG}
             kubectl -n app-prod set image deployment/core-svc core-svc=${PREFIX}/core-svc:${TAG}
             kubectl -n app-prod set image deployment/worker-svc worker-svc=${PREFIX}/worker-svc:${TAG}
             kubectl -n app-prod set image deployment/web web=${PREFIX}/web:${TAG}
             for dep in auth-svc core-svc worker-svc web; do
-              kubectl -n app-prod rollout status deployment/${dep} --timeout=180s
+              kubectl -n app-prod rollout status deployment/${dep} --timeout=120s
             done
             kubectl -n app-prod get pods,hpa -o wide
