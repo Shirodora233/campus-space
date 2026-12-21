@@ -129,6 +129,8 @@ metadata:
   namespace: observability
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: prometheus
@@ -141,6 +143,9 @@ spec:
       containers:
         - name: prometheus
           image: prom/prometheus:v2.55.1
+          env:
+            - name: GOMEMLIMIT
+              value: "140MiB"
           args:
             - "--config.file=/etc/prometheus/prometheus.yml"
             - "--storage.tsdb.path=/prometheus"
@@ -218,6 +223,8 @@ metadata:
   namespace: observability
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: loki
@@ -229,6 +236,9 @@ spec:
       containers:
         - name: loki
           image: grafana/loki:3.1.1
+          env:
+            - name: GOMEMLIMIT
+              value: "96MiB"
           args: ["-config.file=/etc/loki/loki.yaml"]
           ports:
             - containerPort: 3100
@@ -336,6 +346,9 @@ spec:
       containers:
         - name: promtail
           image: grafana/promtail:3.1.1
+          env:
+            - name: GOMEMLIMIT
+              value: "48MiB"
           args: ["-config.file=/etc/promtail/promtail.yaml"]
           resources:
             requests: { cpu: 15m, memory: 32Mi }
@@ -499,6 +512,8 @@ metadata:
   namespace: observability
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: grafana
@@ -513,6 +528,8 @@ spec:
           ports:
             - containerPort: 3000
           env:
+            - name: GOMEMLIMIT
+              value: "128MiB"
             - name: GF_SERVER_ROOT_URL
               value: "%(protocol)s://%(domain)s/grafana/"
             - name: GF_SERVER_SERVE_FROM_SUB_PATH

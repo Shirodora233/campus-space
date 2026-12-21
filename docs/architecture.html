@@ -1,0 +1,1600 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content =
+        localStorage.getItem("color-scheme") ?? "light dark";
+    } catch (e) {}
+  </script>
+  <title>CampusSpace：基于 K3s + CI/CD + 可观测性栈的校园自习室预约平台架构图</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-page: light-dark(#f1f5f9, #090e1a);
+      --bg-surface: light-dark(#ffffff, #0f172a);
+      --bg-toolbar: light-dark(rgba(255, 255, 255, 0.92), rgba(15, 23, 42, 0.92));
+      --border-subtle: light-dark(#cbd5e1, #273549);
+      --border-strong: light-dark(#94a3b8, #475569);
+      --text-primary: light-dark(#0f172a, #f1f5f9);
+      --text-secondary: light-dark(#475569, #94a3b8);
+      --text-muted: light-dark(#64748b, #64748b);
+      --btn-bg: light-dark(#f8fafc, #1e293b);
+      --btn-hover: light-dark(#e2e8f0, #334155);
+      --accent: light-dark(#2563eb, #60a5fa);
+      --accent-soft: light-dark(#eff6ff, #172554);
+
+      /* Diagram semantic tokens */
+      --svg-bg: light-dark(#ffffff, #0d1526);
+      --svg-grid: light-dark(#e2e8f0, #1e293b);
+      --card-bg: light-dark(#ffffff, #131f36);
+      --card-shadow: light-dark(rgba(15, 23, 42, 0.06), rgba(0, 0, 0, 0.35));
+
+      --blue-stroke: light-dark(#2563eb, #60a5fa);
+      --blue-fill: light-dark(#eff6ff, #132242);
+      --blue-badge: light-dark(#dbeafe, #1e3a8a);
+      --blue-text: light-dark(#1d4ed8, #93c5fd);
+
+      --green-stroke: light-dark(#059669, #34d399);
+      --green-fill: light-dark(#ecfdf5, #0a2920);
+      --green-badge: light-dark(#d1fae5, #064e3b);
+      --green-text: light-dark(#047857, #6ee7b7);
+
+      --amber-stroke: light-dark(#d97706, #fbbf24);
+      --amber-fill: light-dark(#fffbeb, #2c1e08);
+      --amber-badge: light-dark(#fef3c7, #78350f);
+      --amber-text: light-dark(#b45309, #fcd34d);
+
+      --cyan-stroke: light-dark(#0891b2, #22d3ee);
+      --cyan-fill: light-dark(#ecfeff, #092732);
+      --cyan-badge: light-dark(#cffafe, #164e63);
+      --cyan-text: light-dark(#0e7490, #67e8f9);
+
+      --purple-stroke: light-dark(#7c3aed, #a78bfa);
+      --purple-fill: light-dark(#f5f3ff, #1f143c);
+      --purple-badge: light-dark(#ede9fe, #4c1d95);
+      --purple-text: light-dark(#6d28d9, #c4b5fd);
+
+      --ecs-fill: light-dark(#f8fafc, #111b30);
+      --ecs-stroke: light-dark(#64748b, #475569);
+      --chip-bg: light-dark(#f1f5f9, #1e293b);
+      --code-bg: light-dark(#f1f5f9, #090e1a);
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+    }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      line-height: 1.5;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    .skip-link:focus {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 100;
+      padding: 8px 14px;
+      background: var(--accent);
+      color: #ffffff;
+      border-radius: 6px;
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    /* Header & Toolbar */
+    .page-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--bg-toolbar);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 12px 20px;
+    }
+
+    .header-inner {
+      max-width: 1480px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 20px;
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: clamp(1rem, 1.4vw, 1.2rem);
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .title-group p {
+      margin: 2px 0 0;
+      font-size: 0.8125rem;
+      color: var(--text-secondary);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toolbar-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      padding: 3px;
+      background: var(--bg-page);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+    }
+
+    button {
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-block-size: 32px;
+      padding: 5px 11px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 0.8125rem;
+      font-weight: 500;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover {
+      background: var(--btn-hover);
+      color: var(--text-primary);
+    }
+
+    .btn[aria-pressed="true"] {
+      background: var(--bg-surface);
+      color: var(--accent);
+      border-color: var(--border-subtle);
+      font-weight: 600;
+      box-shadow: 0 1px 2px var(--card-shadow);
+    }
+
+    .btn-action {
+      background: var(--btn-bg);
+      border-color: var(--border-subtle);
+      color: var(--text-primary);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: transparent;
+    }
+
+    .btn-primary:hover {
+      background: light-dark(#1d4ed8, #3b82f6);
+      color: #ffffff;
+    }
+
+    :where(a:any-link, button, [tabindex="0"]):focus-visible {
+      outline: 2.5px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    /* Main Diagram Container */
+    main {
+      flex: 1;
+      width: 100%;
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 18px 20px 28px;
+    }
+
+    .diagram-figure {
+      margin: 0;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      box-shadow: 0 8px 28px var(--card-shadow);
+      overflow: hidden;
+    }
+
+    .diagram-scroll {
+      width: 100%;
+      overflow-x: auto;
+      padding: 10px;
+    }
+
+    #arch-svg {
+      display: block;
+      width: 100%;
+      min-width: 1080px;
+      height: auto;
+      margin: 0 auto;
+      user-select: none;
+    }
+
+    .diagram-caption {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+      padding: 10px 18px;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 0.8125rem;
+      color: var(--text-secondary);
+      background: var(--bg-page);
+    }
+
+    /* SVG Interactive Node & Flow States */
+    .arch-node {
+      cursor: pointer;
+      transition: opacity 0.2s ease, transform 0.15s ease;
+    }
+
+    .arch-node .node-box {
+      transition: stroke-width 0.15s ease, filter 0.15s ease;
+    }
+
+    .arch-node:hover .node-box,
+    .arch-node:focus-visible .node-box {
+      stroke-width: 2.5;
+      filter: drop-shadow(0 4px 10px var(--card-shadow));
+    }
+
+    .arch-flow {
+      transition: opacity 0.25s ease, stroke-width 0.2s ease;
+    }
+
+    .arch-zone {
+      transition: opacity 0.25s ease;
+    }
+
+    /* Filter mode dimming */
+    #arch-svg:not([data-filter="all"]) .arch-node,
+    #arch-svg:not([data-filter="all"]) .arch-flow {
+      opacity: 0.16;
+    }
+
+    #arch-svg[data-filter="traffic"] .arch-node.flow-traffic,
+    #arch-svg[data-filter="traffic"] .arch-flow.flow-traffic,
+    #arch-svg[data-filter="cicd"] .arch-node.flow-cicd,
+    #arch-svg[data-filter="cicd"] .arch-flow.flow-cicd,
+    #arch-svg[data-filter="hpa"] .arch-node.flow-hpa,
+    #arch-svg[data-filter="hpa"] .arch-flow.flow-hpa,
+    #arch-svg[data-filter="obs"] .arch-node.flow-obs,
+    #arch-svg[data-filter="obs"] .arch-flow.flow-obs {
+      opacity: 1;
+    }
+
+    #arch-svg[data-filter="traffic"] .arch-flow.flow-traffic path,
+    #arch-svg[data-filter="cicd"] .arch-flow.flow-cicd path,
+    #arch-svg[data-filter="hpa"] .arch-flow.flow-hpa path,
+    #arch-svg[data-filter="obs"] .arch-flow.flow-obs path {
+      stroke-width: 2.6;
+    }
+
+    /* Subtle animated dash on active flows */
+    @keyframes dashMove {
+      to {
+        stroke-dashoffset: -28;
+      }
+    }
+
+    .animated-dash {
+      animation: dashMove 1.6s linear infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .animated-dash {
+        animation: none;
+      }
+    }
+
+    /* Summary Cards Below Diagram */
+    .specs-grid {
+      margin-top: 18px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+
+    .spec-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .spec-card h2 {
+      margin: 0 0 8px;
+      font-size: 0.9375rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .spec-card ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 0.8125rem;
+      color: var(--text-secondary);
+    }
+
+    .spec-card li + li {
+      margin-top: 4px;
+    }
+
+    footer {
+      text-align: center;
+      padding: 12px 20px 24px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    /* Native Modal Dialog */
+    dialog {
+      max-width: min(620px, calc(100vw - 32px));
+      width: 100%;
+      padding: 0;
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+
+    dialog[open] {
+      display: flex;
+      flex-direction: column;
+    }
+
+    dialog:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog::backdrop {
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    .dialog-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 18px 20px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .dialog-badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .dialog-header h1 {
+      margin: 0;
+      font-size: 1.125rem;
+      line-height: 1.3;
+    }
+
+    .dialog-close {
+      min-inline-size: 32px;
+      min-block-size: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: var(--btn-bg);
+      color: var(--text-primary);
+      font-size: 1rem;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .dialog-body {
+      padding: 16px 20px 20px;
+      overflow-y: auto;
+      max-height: 70vh;
+    }
+
+    .dialog-summary {
+      margin: 0 0 14px;
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+    }
+
+    .dialog-section-title {
+      margin: 14px 0 6px;
+      font-size: 0.8125rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .dialog-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 0.875rem;
+    }
+
+    .dialog-list li + li {
+      margin-top: 5px;
+    }
+
+    .dialog-code {
+      margin: 8px 0 0;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--code-bg);
+      border: 1px solid var(--border-subtle);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      line-height: 1.55;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    /* Dark/Light Toggle Icon Visibility */
+    .theme-opt-dark { display: inline-flex; align-items: center; gap: 5px; }
+    .theme-opt-light { display: none; align-items: center; gap: 5px; }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-opt-dark {
+        display: none;
+      }
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-opt-light {
+        display: inline-flex;
+      }
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-dark {
+      display: none;
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-light {
+      display: inline-flex;
+    }
+
+    /* Status live region */
+    .toast-status {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: var(--text-primary);
+      color: var(--bg-surface);
+      font-size: 0.85rem;
+      font-weight: 500;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 50;
+    }
+
+    .toast-status.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media print {
+      .page-header, .specs-grid, footer, .toast-status { display: none !important; }
+      body { background: #ffffff !important; }
+      main { padding: 0; max-width: none; }
+      .diagram-figure { border: none; box-shadow: none; }
+      .diagram-caption { display: none; }
+      .diagram-scroll { padding: 0; overflow: visible; }
+      #arch-svg { min-width: 0; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <a href="#diagram-main" class="skip-link visually-hidden">跳转到架构图主内容</a>
+
+  <header class="page-header">
+    <div class="header-inner">
+      <div class="title-group">
+        <h1>CampusSpace：基于 K3s + CI/CD + 可观测性栈的校园自习室预约平台</h1>
+        <p>IB00244《云计算与边缘计算》期末实部署架构图（公网 8.163.119.43 · Go 微服务）· 点击节点查看实测配置 · 支持导出白底 PNG / SVG</p>
+      </div>
+
+      <div class="toolbar" role="toolbar" aria-label="架构图视图与导出控制">
+        <div class="toolbar-group" role="group" aria-label="链路高亮过滤">
+          <button type="button" class="btn" data-filter-btn="all" aria-pressed="true">全部视图</button>
+          <button type="button" class="btn" data-filter-btn="traffic" aria-pressed="false">
+            <span class="dot" style="background: var(--blue-stroke);" aria-hidden="true"></span>业务请求流
+          </button>
+          <button type="button" class="btn" data-filter-btn="cicd" aria-pressed="false">
+            <span class="dot" style="background: var(--green-stroke);" aria-hidden="true"></span>CI/CD 交付流
+          </button>
+          <button type="button" class="btn" data-filter-btn="hpa" aria-pressed="false">
+            <span class="dot" style="background: var(--amber-stroke);" aria-hidden="true"></span>HPA 弹性扩缩
+          </button>
+          <button type="button" class="btn" data-filter-btn="obs" aria-pressed="false">
+            <span class="dot" style="background: var(--purple-stroke);" aria-hidden="true"></span>可观测性栈
+          </button>
+        </div>
+
+        <button type="button" id="theme-toggle" class="btn btn-action">
+          <span class="theme-opt-dark">🌙 切换深色<span class="visually-hidden">主题</span></span>
+          <span class="theme-opt-light">☀️ 切换浅色<span class="visually-hidden">主题</span></span>
+        </button>
+
+        <button type="button" id="export-svg-btn" class="btn btn-action">导出 SVG</button>
+        <button type="button" id="export-png-btn" class="btn btn-primary">导出论文高清 PNG (白底)</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="diagram-main" tabindex="-1">
+    <figure class="diagram-figure">
+      <div class="diagram-scroll">
+        <svg id="arch-svg" viewBox="0 0 1440 905" xmlns="http://www.w3.org/2000/svg"
+             role="img" aria-labelledby="svg-title svg-desc" data-filter="all">
+          <title id="svg-title">基于 K3s + CI/CD + 可观测性栈的云原生微服务实践平台系统架构图</title>
+          <desc id="svg-desc">
+            展示外部用户与压测客户端经由 Traefik/Nginx Ingress 访问单节点 2C4G ECS 上的 K3s 集群；
+            包含 GitHub Actions 多阶段构建与镜像仓库滚动发布流水线、app-prod 命名空间下的前端与三个核心微服务、
+            HPA 自动弹性扩缩容、data-infra 下的 MySQL 与 Redis PVC 持久化存储，以及 observability 命名空间下的 Prometheus、Loki 和 Grafana 可观测性栈。
+          </desc>
+
+          <defs>
+            <!-- Subtle dot background -->
+            <pattern id="dot-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+              <circle cx="2" cy="2" r="1" fill="var(--svg-grid)" opacity="0.7" />
+            </pattern>
+
+            <!-- Arrow Markers -->
+            <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="var(--blue-stroke)" />
+            </marker>
+            <marker id="arrow-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="var(--green-stroke)" />
+            </marker>
+            <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="var(--amber-stroke)" />
+            </marker>
+            <marker id="arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="var(--purple-stroke)" />
+            </marker>
+            <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="var(--cyan-stroke)" />
+            </marker>
+          </defs>
+
+          <!-- Canvas Backdrop -->
+          <rect x="0" y="0" width="1440" height="905" rx="12" fill="var(--svg-bg)" />
+          <rect x="0" y="0" width="1440" height="905" rx="12" fill="url(#dot-grid)" class="export-hide-grid" />
+
+          <!-- Top Title Block -->
+          <text x="720" y="36" text-anchor="middle" font-size="20" font-weight="700" fill="var(--text-primary)">
+            CampusSpace：基于 K3s + CI/CD + 可观测性栈的校园自习室预约平台架构图
+          </text>
+          <text x="720" y="58" text-anchor="middle" font-size="12" font-weight="500" fill="var(--text-secondary)">
+            Go Cloud-Native Microservices · Aliyun ECS (2C4G · 8.163.119.43) · K3s · GitHub Actions · HPA (2→6) · Prometheus/Loki/Grafana
+          </text>
+
+          <!-- =================================================================== -->
+          <!-- ZONE A: EXTERNAL CLIENT & LOAD GENERATOR                            -->
+          <!-- =================================================================== -->
+          <g class="arch-zone">
+            <rect x="28" y="78" width="304" height="142" rx="12" fill="var(--blue-fill)" stroke="var(--blue-stroke)" stroke-width="1.5" />
+            <text x="44" y="100" font-size="12.5" font-weight="700" fill="var(--blue-text)">
+              外部访问与压测端 (Client &amp; Load Gen)
+            </text>
+
+            <!-- Node: Web/Mobile Users -->
+            <g class="arch-node flow-traffic" data-node="user-web" role="button" tabindex="0" aria-label="Web 与移动端用户：点击查看详情">
+              <rect class="node-box" x="44" y="114" width="128" height="90" rx="9" fill="var(--card-bg)" stroke="var(--blue-stroke)" stroke-width="1.4" />
+              <text x="108" y="140" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text-primary)">Web / 移动端</text>
+              <text x="108" y="161" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">HTTPS :443 接入</text>
+              <rect x="64" y="173" width="88" height="20" rx="5" fill="var(--blue-badge)" />
+              <text x="108" y="187" text-anchor="middle" font-size="11" font-weight="600" fill="var(--blue-text)">公网域名 / EIP</text>
+            </g>
+
+            <!-- Node: Load Test -->
+            <g class="arch-node flow-traffic flow-hpa" data-node="load-test" role="button" tabindex="0" aria-label="压测客户端 Locust 或 k6：点击查看详情">
+              <rect class="node-box" x="188" y="114" width="128" height="90" rx="9" fill="var(--card-bg)" stroke="var(--amber-stroke)" stroke-width="1.4" />
+              <text x="252" y="140" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text-primary)">压测客户端</text>
+              <text x="252" y="161" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">Locust / k6 压测</text>
+              <rect x="202" y="173" width="100" height="20" rx="5" fill="var(--amber-badge)" />
+              <text x="252" y="187" text-anchor="middle" font-size="11" font-weight="600" fill="var(--amber-text)">验证 HPA 扩容</text>
+            </g>
+          </g>
+
+          <!-- =================================================================== -->
+          <!-- ZONE B: CI/CD AUTOMATED DELIVERY PIPELINE                           -->
+          <!-- =================================================================== -->
+          <g class="arch-zone">
+            <rect x="364" y="78" width="1048" height="142" rx="12" fill="var(--green-fill)" stroke="var(--green-stroke)" stroke-width="1.5" stroke-dasharray="6 4" />
+            <text x="382" y="100" font-size="12.5" font-weight="700" fill="var(--green-text)">
+              CI/CD 自动化构建与持续交付流水线 (GitHub Actions · Multi-stage Build · GitOps)
+            </text>
+
+            <!-- Stage 1: GitHub Repo -->
+            <g class="arch-node flow-cicd" data-node="git-repo" role="button" tabindex="0" aria-label="GitHub 代码仓库：点击查看详情">
+              <rect class="node-box" x="384" y="114" width="210" height="90" rx="9" fill="var(--card-bg)" stroke="var(--green-stroke)" stroke-width="1.4" />
+              <text x="489" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text-primary)">1. GitHub 代码仓库</text>
+              <text x="489" y="159" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">业务源码 · 多阶段 Dockerfile</text>
+              <text x="489" y="178" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">K3s Deployment / HPA YAML</text>
+            </g>
+
+            <!-- Stage 2: GitHub Actions -->
+            <g class="arch-node flow-cicd" data-node="gh-actions" role="button" tabindex="0" aria-label="GitHub Actions 持续集成：点击查看详情">
+              <rect class="node-box" x="636" y="114" width="230" height="90" rx="9" fill="var(--card-bg)" stroke="var(--green-stroke)" stroke-width="1.4" />
+              <text x="751" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text-primary)">2. GitHub Actions CI</text>
+              <text x="751" y="159" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">go vet · 编译校验 · 并行构建</text>
+              <rect x="668" y="171" width="166" height="21" rx="5" fill="var(--green-badge)" />
+              <text x="751" y="186" text-anchor="middle" font-size="11" font-weight="600" fill="var(--green-text)">Go 多阶段构建 (瘦身 97%+)</text>
+            </g>
+
+            <!-- Stage 3: Container Registry -->
+            <g class="arch-node flow-cicd" data-node="registry" role="button" tabindex="0" aria-label="容器镜像仓库 GHCR 与国内镜像加速：点击查看详情">
+              <rect class="node-box" x="908" y="114" width="216" height="90" rx="9" fill="var(--card-bg)" stroke="var(--green-stroke)" stroke-width="1.4" />
+              <text x="1016" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text-primary)">3. 容器镜像仓库</text>
+              <text x="1016" y="159" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">GHCR (ghcr.io) / 阿里云 ACR</text>
+              <text x="1016" y="178" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">Git SHA 不可变标签 (~18MB)</text>
+            </g>
+
+            <!-- Stage 4: CD Trigger -->
+            <g class="arch-node flow-cicd" data-node="cd-trigger" role="button" tabindex="0" aria-label="CD 滚动发布触发：点击查看详情">
+              <rect class="node-box" x="1166" y="114" width="226" height="90" rx="9" fill="var(--card-bg)" stroke="var(--green-stroke)" stroke-width="1.4" />
+              <text x="1279" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text-primary)">4. CD 滚动发布触发</text>
+              <text x="1279" y="159" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">SSH / kubectl apply rollout</text>
+              <rect x="1194" y="171" width="170" height="21" rx="5" fill="var(--green-badge)" />
+              <text x="1279" y="186" text-anchor="middle" font-size="11" font-weight="600" fill="var(--green-text)">Rolling Update · 失败自动回滚</text>
+            </g>
+          </g>
+
+          <!-- =================================================================== -->
+          <!-- ZONE C: CLOUD SERVER ECS + K3S CLUSTER                              -->
+          <!-- =================================================================== -->
+          <g class="arch-zone">
+            <rect x="28" y="260" width="1384" height="564" rx="14" fill="var(--ecs-fill)" stroke="var(--ecs-stroke)" stroke-width="1.8" />
+            <text x="366" y="285" font-size="14" font-weight="700" fill="var(--text-primary)">
+              阿里云 ECS 广州（2C4G · Ubuntu 22.04 · 8.163.119.43）— K3s 轻量级集群
+            </text>
+            <rect x="1148" y="269" width="244" height="23" rx="6" fill="var(--chip-bg)" stroke="var(--border-subtle)" stroke-width="1" />
+            <text x="1270" y="284" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-secondary)">
+              CNCF 认证 K8s · 单机低开销 (&lt; 512MB)
+            </text>
+
+            <!-- ========== LEFT COLUMN: INGRESS + K3S CONTROL + HPA ========== -->
+            <!-- Subzone: Ingress -->
+            <rect x="48" y="306" width="268" height="144" rx="11" fill="var(--blue-fill)" stroke="var(--blue-stroke)" stroke-width="1.3" />
+            <text x="62" y="326" font-size="12" font-weight="700" fill="var(--blue-text)">流量网关层 (kube-system)</text>
+
+            <g class="arch-node flow-traffic flow-obs" data-node="traefik-ingress" role="button" tabindex="0" aria-label="Traefik 或 Nginx Ingress Controller：点击查看详情">
+              <rect class="node-box" x="60" y="336" width="244" height="102" rx="9" fill="var(--card-bg)" stroke="var(--blue-stroke)" stroke-width="1.5" />
+              <text x="182" y="359" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--text-primary)">Traefik / Nginx Ingress</text>
+              <text x="182" y="380" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">TLS 终止 · 七层反向代理与负载均衡</text>
+              <text x="182" y="399" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">/ → Web  |  /api/* → 微服务集群</text>
+              <rect x="86" y="409" width="192" height="20" rx="5" fill="var(--blue-badge)" />
+              <text x="182" y="423" text-anchor="middle" font-size="11" font-weight="600" fill="var(--blue-text)">/grafana 观测入口 · 限流熔断</text>
+            </g>
+
+            <!-- Subzone: K3s Control Plane -->
+            <rect x="48" y="472" width="268" height="174" rx="11" fill="var(--amber-fill)" stroke="var(--amber-stroke)" stroke-width="1.3" />
+            <text x="62" y="492" font-size="12" font-weight="700" fill="var(--amber-text)">K3s 控制平面 (Control Plane)</text>
+
+            <g class="arch-node flow-cicd flow-hpa" data-node="k3s-server" role="button" tabindex="0" aria-label="k3s-server 控制平面：点击查看详情">
+              <rect class="node-box" x="60" y="502" width="244" height="132" rx="9" fill="var(--card-bg)" stroke="var(--amber-stroke)" stroke-width="1.5" />
+              <text x="182" y="525" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--text-primary)">k3s-server 单二进制引擎</text>
+              <!-- 2x2 Chips -->
+              <rect x="74" y="537" width="102" height="24" rx="5" fill="var(--chip-bg)" stroke="var(--border-subtle)" stroke-width="1" />
+              <text x="125" y="553" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-primary)">API Server</text>
+              <rect x="188" y="537" width="102" height="24" rx="5" fill="var(--chip-bg)" stroke="var(--border-subtle)" stroke-width="1" />
+              <text x="239" y="553" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-primary)">Scheduler</text>
+              <rect x="74" y="569" width="102" height="24" rx="5" fill="var(--chip-bg)" stroke="var(--border-subtle)" stroke-width="1" />
+              <text x="125" y="585" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-primary)">Controller Mgr</text>
+              <rect x="188" y="569" width="102" height="24" rx="5" fill="var(--chip-bg)" stroke="var(--border-subtle)" stroke-width="1" />
+              <text x="239" y="585" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-primary)">CoreDNS / Flannel</text>
+              <text x="182" y="618" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">内嵌 SQLite · containerd 容器运行时</text>
+            </g>
+
+            <!-- Subzone: HPA Autoscaling -->
+            <rect x="48" y="668" width="268" height="138" rx="11" fill="var(--amber-fill)" stroke="var(--amber-stroke)" stroke-width="1.3" stroke-dasharray="5 3" />
+            <text x="62" y="688" font-size="12" font-weight="700" fill="var(--amber-text)">弹性伸缩层 (Autoscaling)</text>
+
+            <g class="arch-node flow-hpa flow-obs" data-node="hpa" role="button" tabindex="0" aria-label="HPA 与 Metrics Server 弹性扩缩容：点击查看详情">
+              <rect class="node-box" x="60" y="698" width="244" height="96" rx="9" fill="var(--card-bg)" stroke="var(--amber-stroke)" stroke-width="1.5" />
+              <text x="182" y="721" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--text-primary)">HPA + Metrics Server</text>
+              <text x="182" y="742" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">阈值触发：CPU 利用率 &gt; 50%</text>
+              <rect x="78" y="753" width="208" height="22" rx="5" fill="var(--amber-badge)" />
+              <text x="182" y="768" text-anchor="middle" font-size="11" font-weight="600" fill="var(--amber-text)">动态扩缩：min=2 → max=6 Pods</text>
+            </g>
+
+            <!-- ========== CENTER COLUMN: MICROSERVICES + DATA LAYER ========== -->
+            <!-- Subzone: Microservices (app-prod) -->
+            <rect x="366" y="306" width="630" height="298" rx="11" fill="var(--blue-fill)" stroke="var(--blue-stroke)" stroke-width="1.4" />
+            <text x="382" y="326" font-size="12.5" font-weight="700" fill="var(--blue-text)">
+              微服务业务层 (Namespace: app-prod · ClusterIP 服务发现 · 多副本高可用)
+            </text>
+
+            <!-- Node: Frontend Web SPA -->
+            <g class="arch-node flow-traffic flow-cicd" data-node="svc-web" role="button" tabindex="0" aria-label="前端 Web 服务 Nginx SPA：点击查看详情">
+              <rect class="node-box" x="382" y="336" width="598" height="60" rx="9" fill="var(--card-bg)" stroke="var(--blue-stroke)" stroke-width="1.4" />
+              <text x="400" y="362" font-size="13.5" font-weight="700" fill="var(--text-primary)">前端 Web 服务 (Nginx Static SPA · Deployment)</text>
+              <text x="400" y="383" font-size="11.5" fill="var(--text-secondary)">多阶段构建静态资源镜像 · 统一交互界面与服务状态看板</text>
+              <rect x="778" y="348" width="90" height="22" rx="5" fill="var(--blue-badge)" />
+              <text x="823" y="363" text-anchor="middle" font-size="11" font-weight="600" fill="var(--blue-text)">Replicas × 2</text>
+              <rect x="878" y="348" width="88" height="22" rx="5" fill="var(--chip-bg)" stroke="var(--border-subtle)" stroke-width="1" />
+              <text x="922" y="363" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-secondary)">Port :80</text>
+              <text x="872" y="386" text-anchor="middle" font-size="11" fill="var(--text-muted)">Liveness / Readiness 探针</text>
+            </g>
+
+            <!-- Node: Auth Service -->
+            <g class="arch-node flow-traffic flow-cicd flow-obs" data-node="svc-auth" role="button" tabindex="0" aria-label="Go 认证微服务 auth-svc：点击查看详情">
+              <rect class="node-box" x="382" y="424" width="184" height="164" rx="9" fill="var(--card-bg)" stroke="var(--blue-stroke)" stroke-width="1.4" />
+              <text x="474" y="450" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--text-primary)">Go 认证微服务</text>
+              <text x="474" y="468" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--blue-text)">auth-svc · :8001</text>
+              <line x1="398" y1="479" x2="550" y2="479" stroke="var(--border-subtle)" stroke-width="1" />
+              <text x="474" y="499" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">学号注册登录 · JWT 签发</text>
+              <text x="474" y="518" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">Redis 黑名单 · 单 Pod ~18MB</text>
+              <rect x="404" y="531" width="140" height="22" rx="5" fill="var(--blue-badge)" />
+              <text x="474" y="546" text-anchor="middle" font-size="11" font-weight="600" fill="var(--blue-text)">Pods × 2 (ClusterIP)</text>
+              <text x="474" y="574" text-anchor="middle" font-size="11" fill="var(--purple-text)">/metrics · JSON stdout</text>
+            </g>
+
+            <!-- Node: Core Business Service (HPA managed) -->
+            <g class="arch-node flow-traffic flow-cicd flow-hpa flow-obs" data-node="svc-core" role="button" tabindex="0" aria-label="Go 自习室预约核心服务 core-svc（HPA 托管）：点击查看详情">
+              <rect class="node-box" x="589" y="424" width="184" height="164" rx="9" fill="var(--card-bg)" stroke="var(--amber-stroke)" stroke-width="1.8" />
+              <text x="681" y="450" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--text-primary)">Go 自习室预约服务</text>
+              <text x="681" y="468" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--amber-text)">core-svc · :8002</text>
+              <line x1="605" y1="479" x2="757" y2="479" stroke="var(--border-subtle)" stroke-width="1" />
+              <text x="681" y="499" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">场地余量缓存 · 事务防超卖</text>
+              <text x="681" y="518" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">无状态 Go 服务 · 水平扩容</text>
+              <rect x="605" y="531" width="152" height="22" rx="5" fill="var(--amber-badge)" />
+              <text x="681" y="546" text-anchor="middle" font-size="11" font-weight="700" fill="var(--amber-text)">HPA 托管: 2 → 6 Pods</text>
+              <text x="681" y="574" text-anchor="middle" font-size="11" fill="var(--purple-text)">/metrics · JSON stdout</text>
+            </g>
+
+            <!-- Node: Async Worker Service -->
+            <g class="arch-node flow-traffic flow-cicd flow-obs" data-node="svc-notify" role="button" tabindex="0" aria-label="Go 异步通知与统计服务 worker-svc：点击查看详情">
+              <rect class="node-box" x="796" y="424" width="184" height="164" rx="9" fill="var(--card-bg)" stroke="var(--blue-stroke)" stroke-width="1.4" />
+              <text x="888" y="450" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--text-primary)">Go 异步通知服务</text>
+              <text x="888" y="468" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--blue-text)">worker-svc · :8003</text>
+              <line x1="812" y1="479" x2="964" y2="479" stroke="var(--border-subtle)" stroke-width="1" />
+              <text x="888" y="499" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">BRPOP 消费预约事件队列</text>
+              <text x="888" y="518" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">预约确认通知落库 · 统计</text>
+              <rect x="818" y="531" width="140" height="22" rx="5" fill="var(--blue-badge)" />
+              <text x="888" y="546" text-anchor="middle" font-size="11" font-weight="600" fill="var(--blue-text)">Pods × 2 (削峰解耦)</text>
+              <text x="888" y="574" text-anchor="middle" font-size="11" fill="var(--purple-text)">/metrics · JSON stdout</text>
+            </g>
+
+            <!-- Subzone: Stateful Data Layer (data-infra) -->
+            <rect x="366" y="638" width="630" height="168" rx="11" fill="var(--cyan-fill)" stroke="var(--cyan-stroke)" stroke-width="1.4" />
+
+            <!-- Node: MySQL 8.0 -->
+            <g class="arch-node flow-traffic flow-obs" data-node="db-mysql" role="button" tabindex="0" aria-label="MySQL 8.0 StatefulSet 数据库：点击查看详情">
+              <rect class="node-box" x="382" y="652" width="288" height="122" rx="9" fill="var(--card-bg)" stroke="var(--cyan-stroke)" stroke-width="1.4" />
+              <text x="526" y="677" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--text-primary)">MySQL 8.0 (StatefulSet)</text>
+              <text x="526" y="698" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">关系型业务数据持久化 · ACID 事务保障</text>
+              <text x="526" y="718" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">K3s CronJob 每日定时逻辑备份 (mysqldump)</text>
+              <rect x="421" y="734" width="210" height="24" rx="5" fill="var(--cyan-badge)" />
+              <text x="526" y="750" text-anchor="middle" font-size="11" font-weight="600" fill="var(--cyan-text)">PVC: mysql-data (Port :3306)</text>
+            </g>
+
+            <!-- Node: Redis 7 -->
+            <g class="arch-node flow-traffic flow-obs" data-node="cache-redis" role="button" tabindex="0" aria-label="Redis 7 缓存与消息队列：点击查看详情">
+              <rect class="node-box" x="692" y="652" width="288" height="122" rx="9" fill="var(--card-bg)" stroke="var(--cyan-stroke)" stroke-width="1.4" />
+              <text x="836" y="677" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--text-primary)">Redis 7 (缓存 + 异步队列)</text>
+              <text x="836" y="698" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">热点数据缓存 · 分布式限流与 Token 会话</text>
+              <text x="836" y="718" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">Stream / List 驱动 worker-svc 异步削峰</text>
+              <rect x="731" y="734" width="210" height="24" rx="5" fill="var(--cyan-badge)" />
+              <text x="836" y="750" text-anchor="middle" font-size="11" font-weight="600" fill="var(--cyan-text)">PVC: redis-aof (Port :6379)</text>
+            </g>
+
+            <text x="382" y="795" font-size="12" font-weight="700" fill="var(--cyan-text)">
+              有状态数据与中间件层 (Namespace: data-infra · Local-Path PV/PVC 持久化)
+            </text>
+
+            <!-- ========== RIGHT COLUMN: OBSERVABILITY STACK ========== -->
+            <rect x="1064" y="306" width="328" height="500" rx="11" fill="var(--purple-fill)" stroke="var(--purple-stroke)" stroke-width="1.4" stroke-dasharray="5 3" />
+            <text x="1080" y="326" font-size="12.5" font-weight="700" fill="var(--purple-text)">
+              可观测性栈 (Namespace: observability)
+            </text>
+
+            <!-- Node: Prometheus -->
+            <g class="arch-node flow-obs flow-hpa" data-node="obs-prometheus" role="button" tabindex="0" aria-label="Prometheus 与 Alertmanager 指标监控：点击查看详情">
+              <rect class="node-box" x="1078" y="338" width="286" height="130" rx="9" fill="var(--card-bg)" stroke="var(--purple-stroke)" stroke-width="1.4" />
+              <text x="1221" y="362" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--text-primary)">Prometheus + Alertmanager</text>
+              <text x="1221" y="384" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">Pull 抓取 Node Exporter &amp; cAdvisor</text>
+              <text x="1221" y="403" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">采集微服务 /metrics (QPS · P99 · 错误率)</text>
+              <rect x="1106" y="422" width="230" height="24" rx="5" fill="var(--purple-badge)" />
+              <text x="1221" y="438" text-anchor="middle" font-size="11" font-weight="600" fill="var(--purple-text)">阈值规则告警 (邮件 / Webhook)</text>
+            </g>
+
+            <!-- Node: Loki + Promtail -->
+            <g class="arch-node flow-obs" data-node="obs-loki" role="button" tabindex="0" aria-label="Loki 与 Promtail 轻量级日志聚合：点击查看详情">
+              <rect class="node-box" x="1078" y="494" width="286" height="130" rx="9" fill="var(--card-bg)" stroke="var(--purple-stroke)" stroke-width="1.4" />
+              <text x="1221" y="518" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--text-primary)">Loki + Promtail (DaemonSet)</text>
+              <text x="1221" y="540" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">Promtail 自动采集宿主机容器 stdout</text>
+              <text x="1221" y="559" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">按 Namespace / Pod 标签轻量索引</text>
+              <rect x="1106" y="578" width="230" height="24" rx="5" fill="var(--purple-badge)" />
+              <text x="1221" y="594" text-anchor="middle" font-size="11" font-weight="600" fill="var(--purple-text)">低内存日志栈 (远轻于 ELK)</text>
+            </g>
+
+            <!-- Node: Grafana -->
+            <g class="arch-node flow-obs flow-traffic" data-node="obs-grafana" role="button" tabindex="0" aria-label="Grafana 统一可视化观测大屏：点击查看详情">
+              <rect class="node-box" x="1078" y="652" width="286" height="138" rx="9" fill="var(--card-bg)" stroke="var(--purple-stroke)" stroke-width="1.6" />
+              <text x="1221" y="677" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--text-primary)">Grafana 统一可视化大屏</text>
+              <text x="1221" y="699" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">统一聚合 Prometheus 指标 + Loki 日志</text>
+              <text x="1221" y="718" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">实时呈现节点水位、QPS 与 HPA 扩容曲线</text>
+              <rect x="1102" y="738" width="238" height="26" rx="5" fill="var(--purple-badge)" />
+              <text x="1221" y="755" text-anchor="middle" font-size="11" font-weight="700" fill="var(--purple-text)">公网暴露 /grafana · 现场答辩实时演示</text>
+            </g>
+          </g>
+
+          <!-- =================================================================== -->
+          <!-- ARROWS & CONNECTOR FLOWS                                            -->
+          <!-- =================================================================== -->
+
+          <!-- 1. TRAFFIC FLOWS (Blue Solid) -->
+          <g class="arch-flow flow-traffic" fill="none" stroke="var(--blue-stroke)" stroke-width="1.9">
+            <!-- Client -> Ingress -->
+            <path d="M 182 220 L 182 304" marker-end="url(#arrow-blue)" />
+            <rect x="124" y="230" width="116" height="19" rx="4" fill="var(--svg-bg)" stroke="none" />
+            <text x="182" y="243" text-anchor="middle" font-size="11" font-weight="600" fill="var(--blue-text)" stroke="none">HTTPS / 压测流量</text>
+
+            <!-- Ingress -> Web SPA -->
+            <path d="M 304 366 L 380 366" marker-end="url(#arrow-blue)" />
+
+            <!-- Ingress -> Microservices Bus (y=411) -->
+            <path d="M 304 394 L 344 394 L 344 411 L 888 411" />
+            <path d="M 474 411 L 474 422" marker-end="url(#arrow-blue)" />
+            <path d="M 681 411 L 681 422" marker-end="url(#arrow-blue)" />
+            <path d="M 888 411 L 888 422" marker-end="url(#arrow-blue)" />
+            <rect x="520" y="401" width="122" height="17" rx="4" fill="var(--blue-fill)" stroke="none" />
+            <text x="581" y="413" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--blue-text)" stroke="none">/api/* ClusterIP 路由</text>
+
+            <!-- Microservices -> MySQL & Redis (via y=624 data bus) -->
+            <path d="M 474 588 L 474 650" stroke="var(--cyan-stroke)" marker-end="url(#arrow-cyan)" />
+            <path d="M 681 588 L 681 625 L 558 625 L 558 650" stroke="var(--cyan-stroke)" marker-end="url(#arrow-cyan)" />
+            <path d="M 681 625 L 792 625 L 792 650" stroke="var(--cyan-stroke)" marker-end="url(#arrow-cyan)" />
+            <path d="M 888 588 L 888 650" stroke="var(--cyan-stroke)" marker-end="url(#arrow-cyan)" marker-start="url(#arrow-cyan)" />
+          </g>
+
+          <!-- 2. CI/CD FLOWS (Green Dashed) -->
+          <g class="arch-flow flow-cicd" fill="none" stroke="var(--green-stroke)" stroke-width="1.9" stroke-dasharray="6 4">
+            <!-- Pipeline Horizontal Steps -->
+            <path class="animated-dash" d="M 594 159 L 634 159" marker-end="url(#arrow-green)" />
+            <path class="animated-dash" d="M 866 159 L 906 159" marker-end="url(#arrow-green)" />
+            <path class="animated-dash" d="M 1124 159 L 1164 159" marker-end="url(#arrow-green)" />
+            <text x="614" y="149" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--green-text)" stroke="none">Push</text>
+            <text x="886" y="149" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--green-text)" stroke="none">Build</text>
+            <text x="1144" y="149" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--green-text)" stroke="none">Tag</text>
+
+            <!-- CD Trigger -> k3s-server API Server (via y=236 corridor & x=330 lane) -->
+            <path class="animated-dash" d="M 1279 204 L 1279 236 L 330 236 L 330 550 L 306 550" marker-end="url(#arrow-green)" />
+            <rect x="640" y="226" width="212" height="19" rx="4" fill="var(--svg-bg)" stroke="none" />
+            <text x="746" y="239" text-anchor="middle" font-size="11" font-weight="600" fill="var(--green-text)" stroke="none">kubectl apply · 触发滚动发布 (CD)</text>
+
+            <!-- Container Registry -> app-prod Image Pull (via x=1010 lane) -->
+            <path class="animated-dash" d="M 1010 204 L 1010 468 L 998 468" marker-end="url(#arrow-green)" />
+            <rect x="974" y="242" width="72" height="17" rx="4" fill="var(--svg-bg)" stroke="none" />
+            <text x="1010" y="254" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--green-text)" stroke="none">Image Pull</text>
+          </g>
+
+          <!-- 3. HPA AUTOSCALING CONTROL LOOP (Amber Dashed) -->
+          <g class="arch-flow flow-hpa" fill="none" stroke="var(--amber-stroke)" stroke-width="1.9" stroke-dasharray="5 3">
+            <!-- k3s-server <-> HPA (shifted right to x=254 to clear Autoscaling label) -->
+            <path d="M 254 636 L 254 696" marker-end="url(#arrow-amber)" marker-start="url(#arrow-amber)" />
+            <!-- HPA -> core-svc (via x=352 lane & y=612 corridor) -->
+            <path class="animated-dash" d="M 304 746 L 352 746 L 352 612 L 656 612 L 656 590" marker-end="url(#arrow-amber)" />
+            <rect x="492" y="603" width="150" height="17" rx="4" fill="var(--ecs-fill)" stroke="none" />
+            <text x="567" y="615" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--amber-text)" stroke="none">HPA 扩缩容指令 (2→6 Pods)</text>
+          </g>
+
+          <!-- 4. OBSERVABILITY SCRAPE & LOGGING FLOWS (Purple Dotted) -->
+          <g class="arch-flow flow-obs" fill="none" stroke="var(--purple-stroke)" stroke-width="1.9" stroke-dasharray="3 3">
+            <!-- app-prod -> Prometheus (/metrics) -->
+            <path class="animated-dash" d="M 996 398 L 1076 398" marker-end="url(#arrow-purple)" />
+            <rect x="1002" y="373" width="56" height="16" rx="4" fill="var(--ecs-fill)" stroke="none" />
+            <text x="1030" y="385" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--purple-text)" stroke="none">/metrics</text>
+
+            <!-- app-prod -> Loki (stdout) -->
+            <path class="animated-dash" d="M 996 558 L 1076 558" marker-end="url(#arrow-purple)" />
+            <rect x="1007" y="533" width="46" height="16" rx="4" fill="var(--ecs-fill)" stroke="none" />
+            <text x="1030" y="545" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--purple-text)" stroke="none">stdout</text>
+
+            <!-- data-infra -> Observability Bus (x=1044) -->
+            <path class="animated-dash" d="M 996 728 L 1044 728 L 1044 426 L 1076 426" marker-end="url(#arrow-purple)" />
+            <rect x="1002" y="702" width="56" height="16" rx="4" fill="var(--ecs-fill)" stroke="none" />
+            <text x="1030" y="714" text-anchor="middle" font-size="10" font-weight="600" fill="var(--purple-text)" stroke="none">Exporter</text>
+
+            <!-- Loki -> Grafana -->
+            <path d="M 1221 624 L 1221 650" marker-end="url(#arrow-purple)" />
+            <text x="1252" y="641" font-size="10.5" font-weight="600" fill="var(--purple-text)" stroke="none">LogQL</text>
+
+            <!-- Prometheus -> Grafana (right inner corridor x=1378) -->
+            <path d="M 1364 402 L 1378 402 L 1378 720 L 1366 720" marker-end="url(#arrow-purple)" />
+            <rect x="1370" y="534" width="16" height="54" rx="4" fill="var(--purple-fill)" stroke="none" />
+            <text x="1378" y="561" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--purple-text)" stroke="none" transform="rotate(90 1378 561)">PromQL</text>
+          </g>
+
+          <!-- =================================================================== -->
+          <!-- BOTTOM LEGEND BAR                                                   -->
+          <!-- =================================================================== -->
+          <g>
+            <rect x="28" y="840" width="1384" height="46" rx="10" fill="var(--ecs-fill)" stroke="var(--border-subtle)" stroke-width="1.2" />
+
+            <!-- Legend 1 -->
+            <line x1="52" y1="863" x2="90" y2="863" stroke="var(--blue-stroke)" stroke-width="2.2" marker-end="url(#arrow-blue)" />
+            <text x="100" y="867" font-size="12" font-weight="600" fill="var(--text-primary)">业务请求 / 数据读写流</text>
+
+            <!-- Legend 2 -->
+            <line x1="274" y1="863" x2="312" y2="863" stroke="var(--green-stroke)" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#arrow-green)" />
+            <text x="322" y="867" font-size="12" font-weight="600" fill="var(--text-primary)">CI/CD 构建与滚动发布流</text>
+
+            <!-- Legend 3 -->
+            <line x1="518" y1="863" x2="556" y2="863" stroke="var(--amber-stroke)" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#arrow-amber)" />
+            <text x="566" y="867" font-size="12" font-weight="600" fill="var(--text-primary)">HPA 自动弹性扩缩容控制流</text>
+
+            <!-- Legend 4 -->
+            <line x1="784" y1="863" x2="822" y2="863" stroke="var(--purple-stroke)" stroke-width="2.2" stroke-dasharray="3 3" marker-end="url(#arrow-purple)" />
+            <text x="832" y="867" font-size="12" font-weight="600" fill="var(--text-primary)">可观测性指标与日志采集流</text>
+
+            <!-- Interactive hint (hidden on export) -->
+            <text x="1390" y="867" text-anchor="end" font-size="11.5" fill="var(--text-muted)" class="export-hide-hint">
+              提示：点击图中任意模块查看详细技术方案与 YAML 片段
+            </text>
+          </g>
+        </svg>
+      </div>
+
+      <figcaption class="diagram-caption">
+        <span><strong>图 2-1</strong> 基于 K3s + CI/CD + 可观测性栈的云原生微服务实践平台总体系统架构图（推荐直接作为《云计算综合实践报告》第 2 章核心架构图）</span>
+        <span>快捷键：点击任意组件查看架构师设计要点 · 按 <kbd>Esc</kbd> 关闭弹窗</span>
+      </figcaption>
+    </figure>
+
+    <!-- Architecture Highlights for Report Writing -->
+    <section class="specs-grid" aria-label="架构核心设计要点摘要">
+      <article class="spec-card">
+        <h2><span class="dot" style="background: var(--blue-stroke);" aria-hidden="true"></span>轻量化编排与微服务解耦</h2>
+        <ul>
+          <li>采用 <strong>K3s</strong> 替代原生 K8s，单节点 2C4G ECS 内存开销低于 512MB，完整保留 Deployment、Service、Ingress、HPA 等核心 API。</li>
+          <li>通过 Namespace 逻辑隔离业务域（<code>app-prod</code>）、存储域（<code>data-infra</code>）与观测域（<code>observability</code>）。</li>
+        </ul>
+      </article>
+      <article class="spec-card">
+        <h2><span class="dot" style="background: var(--green-stroke);" aria-hidden="true"></span>多阶段构建与 GitOps CI/CD</h2>
+        <ul>
+          <li>Dockerfile 采用 <strong>Multi-stage Build</strong>，构建阶段与运行阶段解耦，镜像体积通常由 ~900MB 瘦身至 ~120MB（减少 75%+）。</li>
+          <li>GitHub Actions 自动完成测试、打标签、推送 GHCR/ACR 并触发 K3s 滚动更新，实现零停机发布与一键回滚。</li>
+        </ul>
+      </article>
+      <article class="spec-card">
+        <h2><span class="dot" style="background: var(--amber-stroke);" aria-hidden="true"></span>HPA 弹性扩缩与高可用验证</h2>
+        <ul>
+          <li>基于 <code>metrics-server</code> 与 <code>HorizontalPodAutoscaler</code>，为 <code>core-svc</code> 配置 CPU 60% 扩容阈值（2 → 6 Pods）。</li>
+          <li>配合 <strong>Locust / k6</strong> 施压，可在答辩现场或报告中直观展示 Pod 自动扩容与压测停止后平滑缩容曲线。</li>
+        </ul>
+      </article>
+      <article class="spec-card">
+        <h2><span class="dot" style="background: var(--purple-stroke);" aria-hidden="true"></span>低开销可观测性闭环</h2>
+        <ul>
+          <li><strong>Metrics + Logs</strong> 双支柱：Prometheus 抓取节点与业务指标，Promtail + Loki 以标签索引替代重量级 ELK。</li>
+          <li>Grafana 通过 Ingress 子路径 <code>/grafana</code> 暴露公网面板，直接作为“真实上云部署”的高分证据。</li>
+        </ul>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    IB00244《云计算与边缘计算》期末综合实践 · 选题 4 架构设计辅助工具（纯离线单文件 HTML，支持导出高清论文插图）
+  </footer>
+
+  <!-- Native Modal Dialog for Component Details -->
+  <dialog id="node-detail-dialog" closedby="any" aria-labelledby="dialog-title">
+    <div class="dialog-header">
+      <div>
+        <span id="dialog-layer" class="dialog-badge">架构模块</span>
+        <h1 id="dialog-title">模块详情</h1>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="dialog-close" aria-label="关闭详情弹窗" autofocus>✕</button>
+      </form>
+    </div>
+    <div class="dialog-body">
+      <p id="dialog-summary" class="dialog-summary"></p>
+      <h2 class="dialog-section-title">云原生架构师设计要点</h2>
+      <ul id="dialog-points" class="dialog-list"></ul>
+      <h2 class="dialog-section-title">参考配置 / 关键命令片段</h2>
+      <pre id="dialog-code" class="dialog-code"></pre>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast-status" role="status" aria-live="polite"></div>
+
+  <script>
+    // =========================================================================
+    // 1. Node Technical Specifications (For Interactive Inspection & Report)
+    // =========================================================================
+    const NODE_DETAILS = {
+      "user-web": {
+        layer: "外部访问层 · Client",
+        title: "Web / 移动端公网访问入口",
+        summary: "最终用户通过浏览器或移动设备经由公网 EIP / 域名访问部署在阿里云或腾讯云 ECS 上的云原生微服务平台，满足期末要求中“提供部署后可访问的 IP / 地址”。",
+        points: [
+          "通过云厂商安全组仅放行 80 / 443（以及受限 22 端口），收敛暴露面。",
+          "配合 cert-manager 或免费 SSL 证书实现 HTTPS 加密访问，隐藏后端微服务内部端口。",
+          "汇报答辩现场可直接打开公网 URL，演示前端功能与 Grafana 实时监控大屏。"
+        ],
+        code: `# 验证公网入口连通性与健康检查
+curl -I https://<your-ecs-ip-or-domain>/
+curl -s https://<your-ecs-ip-or-domain>/api/core/health`
+      },
+      "load-test": {
+        layer: "性能验证 · Load Generator",
+        title: "压测客户端 (Locust / k6)",
+        summary: "在本地或独立终端运行压测脚本，对核心业务接口施加阶梯式并发流量，用于定量评估系统吞吐量（QPS）、P99 延迟并真实触发 K3s HPA 自动弹性扩容。",
+        points: [
+          "设计 3 阶段压测场景：基准流量（20 并发）→ 突发高峰（200 并发）→ 流量回落。",
+          "将压测前后的 QPS、响应时间与 Grafana 中 Pod 副本数曲线（2→6→2）截图放进报告第 4 章。",
+          "对比“单副本无 HPA”与“多副本 + HPA”在高并发下的错误率与延迟表现。"
+        ],
+        code: `// k6 压测脚本示例 (load-test.js)
+import http from 'k6/http';
+export const options = {
+  stages: [
+    { duration: '1m', target: 30 },
+    { duration: '3m', target: 180 }, // 触发 CPU > 60% 扩容
+    { duration: '2m', target: 10 },  // 观察平滑缩容
+  ],
+};
+export default () => { http.get('http://<ECS-IP>/api/core/items'); };`
+      },
+      "git-repo": {
+        layer: "CI/CD · Stage 1",
+        title: "GitHub 代码仓库 (源码与声明式清单)",
+        summary: "统一托管微服务业务代码、多阶段构建 Dockerfile 以及 K3s 声明式资源清单（Deployment、Service、Ingress、HPA），落实 Infrastructure as Code (IaC) 理念。",
+        points: [
+          "按 services/（前端、auth、core、worker）与 deploy/k3s/ 分目录管理。",
+          "使用 GitHub Secrets 安全托管服务器 SSH 私钥、镜像仓库凭证及数据库密码，严禁明文入库。",
+          "通过 main 分支保护规则，仅允许通过 CI 检查的提交触发生产部署。"
+        ],
+        code: `project-root/
+├── services/{web,auth-svc,core-svc,worker-svc}/Dockerfile
+├── deploy/k3s/
+│   ├── 00-namespaces.yaml
+│   ├── 10-data-mysql-redis.yaml
+│   ├── 20-microservices-hpa.yaml
+│   └── 30-observability-stack.yaml
+└── .github/workflows/ci-cd.yml`
+      },
+      "gh-actions": {
+        layer: "CI/CD · Stage 2",
+        title: "GitHub Actions 持续集成与多阶段构建",
+        summary: "开发者推送代码后自动执行代码规范检查、单元测试与 Docker 多阶段构建（Multi-stage Build），显著压缩容器镜像体积并加速云端拉取。",
+        points: [
+          "在报告第 3 章加入“单阶段构建 vs 多阶段构建”镜像体积实测对比表（典型瘦身 70%~85%）。",
+          "启用 Docker Buildx 缓存层（cache-from/cache-to），将二次构建耗时压缩至 1 分钟以内。",
+          "支持按 Git Commit SHA 自动打不可变标签，方便追踪线上版本与快速回滚。"
+        ],
+        code: `# 多阶段构建 Dockerfile 示例（Python FastAPI / Go 同理）
+FROM python:3.12-slim AS builder
+WORKDIR /app
+COPY requirements.txt .
+RUN pip wheel --no-cache-dir --wheel-dir /wheels -r requirements.txt
+
+FROM python:3.12-slim AS runtime
+WORKDIR /app
+COPY --from=builder /wheels /wheels
+RUN pip install --no-cache /wheels/* && rm -rf /wheels
+COPY src/ ./src/
+USER 1000
+CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8002"]`
+      },
+      "registry": {
+        layer: "CI/CD · Stage 3",
+        title: "容器镜像仓库 (GHCR / 阿里云 ACR)",
+        summary: "负责存储与分发经由 CI 构建的标准 OCI 容器镜像。国内 ECS 环境推荐优先选用阿里云个人版 ACR，确保公网拉取高速稳定不超时。",
+        points: [
+          "通过 K3s ImagePullSecret 安全认证私有镜像仓库。",
+          "结合语义化版本（v1.0.2）与 Git SHA 双标签策略，杜绝 latest 标签带来的不可复现风险。",
+          "可在报告中记录阿里云 ACR 免费个人实例的镜像层大小与拉取耗时。"
+        ],
+        code: `# K3s 创建私有仓库拉取密钥
+kubectl -n app-prod create secret docker-registry acr-secret \\
+  --docker-server=registry.cn-shenzhen.aliyuncs.com \\
+  --docker-username=<user> --docker-password=<token>`
+      },
+      "cd-trigger": {
+        layer: "CI/CD · Stage 4",
+        title: "CD 滚动发布触发 (Rolling Update)",
+        summary: "镜像推送成功后，流水线自动更新 K3s 集群中的 Deployment 镜像版本，并等待新 Pod 通过 Readiness 探针后逐步替换旧 Pod，实现业务零停机升级。",
+        points: [
+          "配置 maxSurge: 1 与 maxUnavailable: 0，确保升级期间对外服务零中断。",
+          "集成 kubectl rollout status 超时校验，若新版本探针失败自动执行 rollout undo 回滚。",
+          "记录完整一次从 git push 到线上生效的端到端自动化交付耗时（约 90~150 秒）。"
+        ],
+        code: `# GitHub Actions CD 步骤核心命令
+kubectl -n app-prod set image deployment/core-svc \\
+  core-svc=registry.cn-shenzhen.aliyuncs.com/demo/core-svc:\${{ github.sha }}
+kubectl -n app-prod rollout status deployment/core-svc --timeout=120s`
+      },
+      "traefik-ingress": {
+        layer: "流量入口层 · kube-system",
+        title: "Traefik / Nginx Ingress Controller",
+        summary: "K3s 默认内置 Traefik Ingress Controller（也可替换为 Nginx Ingress），作为整个集群的统一七层流量入口，负责基于路径与域名的路由转发、TLS 终止和基础限流。",
+        points: [
+          "统一收口公网 80/443 端口：/ 路由至前端 SPA，/api/auth、/api/core 分别路由至对应微服务。",
+          "单独配置 /grafana 子路径路由至 observability 命名空间，方便老师随时访问监控大屏。",
+          "自动感知后端 Pod 扩缩容后的 Endpoints 变化，新扩容的 Pod 立即分担并发请求。"
+        ],
+        code: `apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: platform-ingress
+  namespace: app-prod
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /api/auth
+            pathType: Prefix
+            backend: { service: { name: auth-svc, port: { number: 8001 } } }
+          - path: /api/core
+            pathType: Prefix
+            backend: { service: { name: core-svc, port: { number: 8002 } } }`
+      },
+      "k3s-server": {
+        layer: "控制平面 · Control Plane",
+        title: "K3s 轻量级 Kubernetes 控制平面",
+        summary: "K3s 是 CNCF 认证的轻量化 Kubernetes 发行版，将 API Server、Scheduler、Controller Manager、CoreDNS、Flannel 与 containerd 打包为单一二进制文件，极适合 2C4G 云服务器教学与实践。",
+        points: [
+          "使用嵌入式 SQLite（或 Kine）替代高内存占用的独立 etcd 集群，常驻内存不到 512MB。",
+          "内置 Local-Path Provisioner，自动将宿主机目录映射为动态 PV/PVC 存储卷。",
+          "支持在报告“系统选型”小节定量对比原生 kubeadm K8s、Docker Compose 与 K3s 的资源占用。"
+        ],
+        code: `# 一键安装 K3s（国内镜像加速）
+curl -sfL https://rancher-mirror.rancher.cn/k3s/k3s-install.sh | \\
+  INSTALL_K3S_MIRROR=cn sh -s - --write-kubeconfig-mode 644
+
+kubectl get nodes,pods -A`
+      },
+      "hpa": {
+        layer: "弹性伸缩层 · Autoscaling",
+        title: "HPA + Metrics Server 自动弹性扩缩容",
+        summary: "K3s 内置 metrics-server 持续采样各 Pod 的 CPU 与内存利用率，HorizontalPodAutoscaler 控制器依据设定阈值自动调整 core-svc 的副本数量，实现“波峰扩容、波谷省资源”。",
+        points: [
+          "必须为 Deployment 显式声明 resources.requests（如 cpu: 100m），否则 HPA 无法计算百分比。",
+          "配置 behavior.scaleDown.stabilizationWindowSeconds（如 60s）防止副本数抖动（Thrashing）。",
+          "答辩亮点：现场或录屏执行 kubectl get hpa -w，实时观察副本数从 2 自动跃升至 6。"
+        ],
+        code: `apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: core-svc-hpa
+  namespace: app-prod
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: core-svc
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 60 }`
+      },
+      "svc-web": {
+        layer: "微服务层 · app-prod",
+        title: "前端 Web 服务 (Nginx Static SPA)",
+        summary: "采用前后端分离设计，前端通过 Node 构建静态产物后打包至轻量 Nginx Alpine 镜像（< 30MB），在 K3s 中以 2 副本 Deployment 运行以保证高可用。",
+        points: [
+          "配置 Nginx gzip 压缩与静态资源长缓存，提升页面首屏加载性能。",
+          "前端内置“系统状态页”，直观展示当前响应请求的 Pod Hostname，验证负载均衡效果。",
+          "配置 /healthz 存活探针与就绪探针，异常 Pod 自动摘除并重建。"
+        ],
+        code: `# Nginx 容器健康检查探针配置片段
+readinessProbe:
+  httpGet: { path: /, port: 80 }
+  initialDelaySeconds: 5
+  periodSeconds: 10`
+      },
+      "svc-auth": {
+        layer: "微服务层 · app-prod",
+        title: "认证微服务 (auth-svc)",
+        summary: "负责用户注册、登录认证、JWT 令牌签发与基于角色的访问控制（RBAC），将无状态鉴权逻辑从核心业务中解耦。",
+        points: [
+          "使用非对称或 HMAC JWT 实现无状态鉴权，结合 Redis 维护注销 Token 黑名单。",
+          "通过 ClusterIP Service（auth-svc:8001）供集群内其他微服务与 Ingress 调用。",
+          "集成 prometheus-fastapi-instrumentator / Micrometer 暴露 /metrics 标准指标接口。"
+        ],
+        code: `# 集群内 DNS 服务发现调用示例
+http://auth-svc.app-prod.svc.cluster.local:8001/verify`
+      },
+      "svc-core": {
+        layer: "微服务层 · app-prod (HPA 托管)",
+        title: "核心业务微服务 (core-svc)",
+        summary: "承载平台核心业务逻辑（如校园课程预约、二手交易或分布式短链解析服务），遵循十二要素应用（12-Factor App）完全无状态设计，作为 HPA 弹性扩缩容的核心演练目标。",
+        points: [
+          "通过 ConfigMap 与 Secret 注入数据库连接串与 Redis 配置，实现“一次构建、多环境运行”。",
+          "在响应头中返回 X-Pod-Name，便于直观验证多副本轮询与故障演练时的无缝切换。",
+          "结合 Redis 缓存与异步队列削峰，避免突发流量直接击穿后端 MySQL。"
+        ],
+        code: `# 资源配额声明（HPA 生效前提）
+resources:
+  requests: { cpu: "100m", memory: "128Mi" }
+  limits:   { cpu: "300m", memory: "256Mi" }`
+      },
+      "svc-notify": {
+        layer: "微服务层 · app-prod",
+        title: "异步通知与统计服务 (worker-svc)",
+        summary: "后台消费 Redis Stream / List 中的异步事件，负责订单/预约确认通知、访问埋点聚合与报表生成，降低核心链路响应延迟。",
+        points: [
+          "将耗时操作（邮件/Webhook 推送、统计汇总）移出主请求链路，提升 core-svc P99 表现。",
+          "支持消息幂等消费与失败重试机制，保障 Pod 重启时任务不丢失。",
+          "结构化 JSON 日志直接输出至 stdout，由 Promtail 自动采集至 Loki 集中检索。"
+        ],
+        code: `# 结构化日志输出示例（便于 Loki LogQL 检索）
+{"ts":"2026-12-17T10:30:01Z","level":"INFO","svc":"worker-svc","event":"notify_sent","latency_ms":18}`
+      },
+      "db-mysql": {
+        layer: "数据存储层 · data-infra",
+        title: "MySQL 8.0 有状态数据库 (StatefulSet)",
+        summary: "使用 Kubernetes StatefulSet 与 K3s Local-Path PersistentVolumeClaim 部署，确保 Pod 重建或升级后数据目录完整保留，同时结合 CronJob 实现定时逻辑备份。",
+        points: [
+          "相比普通 Deployment，StatefulSet 提供稳定的网络标识（mysql-0）与独占持久化卷。",
+          "配置 K3s CronJob 每日凌晨执行 mysqldump 逻辑备份，契合平时课程学习的备份恢复理念。",
+          "部署 mysqld-exporter 边车容器，将连接数、慢查询与 QPS 指标上报至 Prometheus。"
+        ],
+        code: `volumeClaimTemplates:
+  - metadata: { name: mysql-data }
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      storageClassName: local-path
+      resources: { requests: { storage: 5Gi } }`
+      },
+      "cache-redis": {
+        layer: "数据存储层 · data-infra",
+        title: "Redis 7 高速缓存与轻量消息队列",
+        summary: "承担热点接口缓存、JWT 令牌状态管理、API 滑动窗口限流以及 core-svc 与 worker-svc 之间的异步消息解耦三重职责。",
+        points: [
+          "开启 AOF（appendonly yes）并挂载 Local-Path PVC，兼顾高性能与重启数据可恢复性。",
+          "设定 maxmemory 与 allkeys-lru 淘汰策略，防止单节点 4G 内存环境下发生 OOM。",
+          "在报告中展示引入 Redis 缓存前后，相同并发下接口平均延迟与 MySQL CPU 水位对比。"
+        ],
+        code: `# Redis 轻量启动参数
+redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru`
+      },
+      "obs-prometheus": {
+        layer: "可观测性栈 · observability",
+        title: "Prometheus + Alertmanager 指标与告警中心",
+        summary: "基于云原生 Pull 模式自动发现并采集 K3s 节点（Node Exporter）、容器资源（cAdvisor）以及各微服务暴露的 /metrics 业务指标，并由 Alertmanager 执行异常告警推送。",
+        points: [
+          "利用 Kubernetes ServiceMonitor / Pod Annotations 实现新扩容 Pod 的零配置自动监控发现。",
+          "在 2C4G 环境下设置 --storage.tsdb.retention.time=7d 与内存上限，保持轻量稳定运行。",
+          "编写核心告警规则（如 Pod 频繁重启、5xx 错误率 > 5%、节点内存 > 85%）并演示触发截图。"
+        ],
+        code: `# Pod 自动抓取注解（Prometheus Service Discovery）
+metadata:
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/path: "/metrics"
+    prometheus.io/port: "8002"`
+      },
+      "obs-loki": {
+        layer: "可观测性栈 · observability",
+        title: "Loki + Promtail 轻量级日志聚合栈",
+        summary: "专为云原生设计的“类 Prometheus”日志系统：Promtail 以 DaemonSet 采集宿主机容器标准输出，Loki 仅对元数据标签建索引，内存开销仅为传统 ELK 栈的 1/5~1/10。",
+        points: [
+          "完美解决单台 2C4G 云服务器跑不动 Elasticsearch + Logstash + Kibana 的工程痛点。",
+          "与 Prometheus 共享一致的 Kubernetes 标签体系（namespace、app、pod），排障丝滑联动。",
+          "支持使用 LogQL 快速过滤错误日志或统计各微服务 5xx 异常频率。"
+        ],
+        code: `# LogQL 实时排障查询示例
+{namespace="app-prod", app="core-svc"} |= "ERROR" | json | line_format "{{.ts}} {{.msg}}"`
+      },
+      "obs-grafana": {
+        layer: "可观测性栈 · observability",
+        title: "Grafana 统一可视化观测平台",
+        summary: "同时对接 Prometheus（指标）与 Loki（日志）双数据源，在一个统一看板中实时呈现集群硬件水位、微服务黄金四指标（延迟/流量/错误/饱和度）、HPA 副本曲线与容器日志流。",
+        points: [
+          "导入 K8s Cluster Monitoring 模板 + 自定义“业务 QPS 与 HPA 副本联动”专属面板。",
+          "通过 Ingress 暴露公网只读匿名访问或账号演示入口，直接作为期末报告与现场答辩的核心亮点。",
+          "支持在同一时间轴上对比压测曲线、Pod 扩容事件与异常日志，体现云原生可观测性闭环。"
+        ],
+        code: `# Grafana 核心 PromQL：实时统计 core-svc 当前可用副本数与 QPS
+kube_deployment_status_replicas_available{namespace="app-prod", deployment="core-svc"}
+sum(rate(http_requests_total{namespace="app-prod"}[1m])) by (app)`
+      }
+    };
+
+    // =========================================================================
+    // 2. Interactive Flow Filter Buttons
+    // =========================================================================
+    const archSvg = document.getElementById("arch-svg");
+    const filterButtons = document.querySelectorAll("[data-filter-btn]");
+
+    filterButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.filterBtn;
+        archSvg.dataset.filter = mode;
+        filterButtons.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      });
+    });
+
+    // =========================================================================
+    // 3. Accessible Native <dialog> Inspector (Click + Enter/Space Keyboard)
+    // =========================================================================
+    const dialog = document.getElementById("node-detail-dialog");
+    const dialogLayer = document.getElementById("dialog-layer");
+    const dialogTitle = document.getElementById("dialog-title");
+    const dialogSummary = document.getElementById("dialog-summary");
+    const dialogPoints = document.getElementById("dialog-points");
+    const dialogCode = document.getElementById("dialog-code");
+
+    function openNodeDetail(nodeId) {
+      const data = NODE_DETAILS[nodeId];
+      if (!data) return;
+      dialogLayer.textContent = data.layer;
+      dialogTitle.textContent = data.title;
+      dialogSummary.textContent = data.summary;
+      dialogPoints.replaceChildren(
+        ...data.points.map((text) => {
+          const li = document.createElement("li");
+          li.textContent = text;
+          return li;
+        })
+      );
+      dialogCode.textContent = data.code;
+      dialog.showModal();
+    }
+
+    document.querySelectorAll(".arch-node[data-node]").forEach((nodeEl) => {
+      const id = nodeEl.dataset.node;
+      nodeEl.addEventListener("click", () => openNodeDetail(id));
+      nodeEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          openNodeDetail(id);
+        }
+        if (e.key === " ") {
+          e.preventDefault();
+        }
+      });
+      nodeEl.addEventListener("keyup", (e) => {
+        if (e.key === " ") {
+          openNodeDetail(id);
+        }
+      });
+    });
+
+    // Reset returnValue on close per native dialog best practice
+    dialog.addEventListener("close", () => {
+      dialog.returnValue = "";
+    });
+
+    // Fallback for browsers without <dialog closedby="any">
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      const isOutside = (e, el) => {
+        const r = el.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      dialog.addEventListener("pointerdown", (e) => {
+        pressedOutside = isOutside(e, dialog);
+      });
+      dialog.addEventListener("pointerup", (e) => {
+        if (pressedOutside && isOutside(e, dialog)) dialog.close();
+      });
+    }
+
+    // =========================================================================
+    // 4. Two-State Color Scheme Toggle (Respecting System Preference)
+    // =========================================================================
+    const metaScheme = document.querySelector('meta[name="color-scheme"]');
+    const themeToggleBtn = document.getElementById("theme-toggle");
+
+    function getSystemScheme() {
+      return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+
+    function getStoredScheme() {
+      try {
+        const v = localStorage.getItem("color-scheme");
+        return v === "light" || v === "dark" ? v : null;
+      } catch {
+        return null;
+      }
+    }
+
+    themeToggleBtn.addEventListener("click", () => {
+      const systemScheme = getSystemScheme();
+      const renderedScheme = getStoredScheme() ?? systemScheme;
+      const targetScheme = renderedScheme === "dark" ? "light" : "dark";
+
+      if (targetScheme === systemScheme) {
+        try { localStorage.removeItem("color-scheme"); } catch {}
+        metaScheme.content = "light dark";
+      } else {
+        try { localStorage.setItem("color-scheme", targetScheme); } catch {}
+        metaScheme.content = targetScheme;
+      }
+    });
+
+    window.addEventListener("storage", (e) => {
+      if (e.key === "color-scheme") {
+        metaScheme.content = e.newValue ?? "light dark";
+      }
+    });
+
+    // =========================================================================
+    // 5. Publication-Grade Light-Mode SVG & 2x PNG Export
+    // =========================================================================
+    const toastEl = document.getElementById("toast");
+    let toastTimer = null;
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("visible");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("visible"), 2600);
+    }
+
+    const LIGHT_TOKENS = {
+      "--svg-bg": "#ffffff",
+      "--svg-grid": "#e2e8f0",
+      "--card-bg": "#ffffff",
+      "--text-primary": "#0f172a",
+      "--text-secondary": "#475569",
+      "--text-muted": "#64748b",
+      "--border-subtle": "#cbd5e1",
+      "--blue-stroke": "#2563eb",
+      "--blue-fill": "#eff6ff",
+      "--blue-badge": "#dbeafe",
+      "--blue-text": "#1d4ed8",
+      "--green-stroke": "#059669",
+      "--green-fill": "#ecfdf5",
+      "--green-badge": "#d1fae5",
+      "--green-text": "#047857",
+      "--amber-stroke": "#d97706",
+      "--amber-fill": "#fffbeb",
+      "--amber-badge": "#fef3c7",
+      "--amber-text": "#b45309",
+      "--cyan-stroke": "#0891b2",
+      "--cyan-fill": "#ecfeff",
+      "--cyan-badge": "#cffafe",
+      "--cyan-text": "#0e7490",
+      "--purple-stroke": "#7c3aed",
+      "--purple-fill": "#f5f3ff",
+      "--purple-badge": "#ede9fe",
+      "--purple-text": "#6d28d9",
+      "--ecs-fill": "#f8fafc",
+      "--ecs-stroke": "#64748b",
+      "--chip-bg": "#f1f5f9"
+    };
+
+    function buildStandalonePaperSVG() {
+      const clone = archSvg.cloneNode(true);
+      clone.removeAttribute("data-filter");
+      clone.setAttribute("width", "1440");
+      clone.setAttribute("height", "905");
+
+      // Remove interactive-only hint & dot grid for crisp academic print
+      clone.querySelectorAll(".export-hide-hint, .export-hide-grid").forEach((el) => el.remove());
+
+      // Inject clean font family into standalone SVG
+      const styleEl = document.createElementNS("http://www.w3.org/2000/svg", "style");
+      styleEl.textContent = `
+        text { font-family: "Microsoft YaHei", "PingFang SC", "Helvetica Neue", Arial, sans-serif; }
+      `;
+      clone.insertBefore(styleEl, clone.firstChild);
+
+      let xml = new XMLSerializer().serializeToString(clone);
+      // Resolve every CSS var(...) to explicit high-contrast light paper hex colors
+      xml = xml.replace(/var\((--[a-z0-9-]+)\)/gi, (match, name) => LIGHT_TOKENS[name] ?? match);
+      return '<?xml version="1.0" encoding="UTF-8"?>\n' + xml;
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    document.getElementById("export-svg-btn").addEventListener("click", () => {
+      const svgText = buildStandalonePaperSVG();
+      triggerDownload(new Blob([svgText], { type: "image/svg+xml;charset=utf-8" }), "k3s-cloud-native-architecture.svg");
+      showToast("已导出矢量图 k3s-cloud-native-architecture.svg（适合论文/PPT 无损排版）");
+    });
+
+    document.getElementById("export-png-btn").addEventListener("click", () => {
+      const svgText = buildStandalonePaperSVG();
+      const svgBlob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      img.onload = () => {
+        const scale = 2; // 2880 x 1810 high-DPI for crisp Word/PDF printing
+        const canvas = document.createElement("canvas");
+        canvas.width = 1440 * scale;
+        canvas.height = 905 * scale;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0, 1440, 905);
+        URL.revokeObjectURL(url);
+        canvas.toBlob((pngBlob) => {
+          if (pngBlob) {
+            triggerDownload(pngBlob, "k3s-cloud-native-architecture-2x.png");
+            showToast("已导出高清白底论文插图 k3s-cloud-native-architecture-2x.png (2880×1810)");
+          }
+        }, "image/png");
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        showToast("PNG 导出失败，请尝试导出 SVG 或使用浏览器打印");
+      };
+      img.src = url;
+    });
+  </script>
+</body>
+</html>
