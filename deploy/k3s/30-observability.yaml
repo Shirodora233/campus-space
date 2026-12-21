@@ -349,6 +349,10 @@ spec:
           env:
             - name: GOMEMLIMIT
               value: "48MiB"
+            - name: HOSTNAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
           args: ["-config.file=/etc/promtail/promtail.yaml"]
           resources:
             requests: { cpu: 15m, memory: 32Mi }
@@ -441,7 +445,7 @@ data:
           "gridPos": { "h": 5, "w": 6, "x": 12, "y": 0 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "targets": [{ "expr": "100 * sum(campus_cache_hits_total) / clamp_min(sum(campus_cache_hits_total) + sum(campus_cache_misses_total), 1)", "refId": "A" }],
-          "fieldConfig": { "defaults": { "unit": "percent", "decimals": 1 } }
+          "fieldConfig": { "defaults": { "unit": "percent", "decimals": 1, "color": { "mode": "thresholds" }, "thresholds": { "steps": [{ "color": "red", "value": null }, { "color": "orange", "value": 60 }, { "color": "green", "value": 85 }] } } }
         },
         {
           "id": 4,
