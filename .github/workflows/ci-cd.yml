@@ -1,0 +1,108 @@
+name: CampusSpace CI/CD Pipeline
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/shirodora233/campus-space
+  ECS_HOST: 8.163.119.43
+  ECS_USER: root
+
+jobs:
+  test-and-vet:
+    name: Go Vet & Build Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - name: Run go vet & compile all 3 Go microservices
+        working-directory: services
+        run: |
+          go mod tidy
+          go vet ./...
+          for svc in auth-svc core-svc worker-svc; do
+            go build -o /tmp/${svc} ./cmd/${svc}
+          done
+          ls -lh /tmp/auth-svc /tmp/core-svc /tmp/worker-svc
+
+  build-and-push:
+    name: Multi-Stage Docker Build & Push (GHCR)
+    needs: test-and-vet
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: auth-svc
+            context: services
+            dockerfile: services/Dockerfile
+            service_arg: auth-svc
+          - name: core-svc
+            context: services
+            dockerfile: services/Dockerfile
+            service_arg: core-svc
+          - name: worker-svc
+            context: services
+            dockerfile: services/Dockerfile
+            service_arg: worker-svc
+          - name: web
+            context: services/web
+            dockerfile: services/web/Dockerfile
+            service_arg: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Login to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push ${{ matrix.name }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          build-args: |
+            SERVICE=${{ matrix.service_arg }}
+            GOPROXY=https://proxy.golang.org,direct
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/${{ matrix.name }}:${{ github.sha }}
+            ${{ env.IMAGE_PREFIX }}/${{ matrix.name }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy-k3s:
+    name: Rolling Update on K3s Cluster
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy updated images via SSH (Zero-Downtime Rolling Update)
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ env.ECS_HOST }}
+          username: ${{ env.ECS_USER }}
+          key: ${{ secrets.ECS_SSH_KEY }}
+          script: |
+            set -euo pipefail
+            TAG="${{ github.sha }}"
+            PREFIX="${{ env.IMAGE_PREFIX }}"
+            kubectl -n app-prod set image deployment/auth-svc auth-svc=${PREFIX}/auth-svc:${TAG}
+            kubectl -n app-prod set image deployment/core-svc core-svc=${PREFIX}/core-svc:${TAG}
+            kubectl -n app-prod set image deployment/worker-svc worker-svc=${PREFIX}/worker-svc:${TAG}
+            kubectl -n app-prod set image deployment/web web=${PREFIX}/web:${TAG}
+            for dep in auth-svc core-svc worker-svc web; do
+              kubectl -n app-prod rollout status deployment/${dep} --timeout=180s
+            done
+            kubectl -n app-prod get pods,hpa -o wide

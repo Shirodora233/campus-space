@@ -1,0 +1,106 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  namespace: data-infra
+spec:
+  clusterIP: None
+  selector:
+    app: mysql
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql
+  namespace: data-infra
+spec:
+  serviceName: mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mysql
+  template:
+    metadata:
+      labels:
+        app: mysql
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          args:
+            - "--innodb-buffer-pool-size=96M"
+            - "--performance-schema=OFF"
+            - "--max-connections=80"
+            - "--character-set-server=utf8mb4"
+            - "--collation-server=utf8mb4_unicode_ci"
+          ports:
+            - containerPort: 3306
+              name: mysql
+          envFrom:
+            - secretRef:
+                name: mysql-secret
+          resources:
+            requests:
+              cpu: 50m
+              memory: 160Mi
+            limits:
+              cpu: 500m
+              memory: 420Mi
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p$MYSQL_ROOT_PASSWORD"]
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          volumeMounts:
+            - name: mysql-data
+              mountPath: /var/lib/mysql
+  volumeClaimTemplates:
+    - metadata:
+        name: mysql-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 2Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mysql-daily-backup
+  namespace: data-infra
+spec:
+  schedule: "0 3 * * *"
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: backup
+              image: mysql:8.0
+              envFrom:
+                - secretRef:
+                    name: mysql-secret
+              command:
+                - sh
+                - -c
+                - >
+                  mkdir -p /backups &&
+                  mysqldump -h mysql.data-infra.svc.cluster.local -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"
+                  | gzip > /backups/campus_space_$(date +%F_%H%M).sql.gz &&
+                  ls -lh /backups | tail -n 5
+              volumeMounts:
+                - name: backup-vol
+                  mountPath: /backups
+          volumes:
+            - name: backup-vol
+              hostPath:
+                path: /var/backups/campus-mysql
+                type: DirectoryOrCreate

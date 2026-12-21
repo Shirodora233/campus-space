@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content =
+        localStorage.getItem("color-scheme") ?? "light dark";
+    } catch (e) {}
+  </script>
+  <title>CampusSpace · 校园自习室与场地预约云原生平台</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">CS</div>
+        <div>
+          <h1>CampusSpace 校园自习室与场地预约平台</h1>
+          <p>基于 K3s + CI/CD + Prometheus/Loki/Grafana 的云原生 Go 微服务实践</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="主导航">
+        <button type="button" class="tab-btn" data-tab="spaces" aria-pressed="true">自习室与场地预约</button>
+        <button type="button" class="tab-btn" data-tab="mine" aria-pressed="false">我的预约与通知</button>
+        <button type="button" class="tab-btn" data-tab="cloud" aria-pressed="false">云原生集群看板</button>
+        <a class="tab-btn tab-link" href="/grafana" target="_blank" rel="noopener">Grafana 监控大屏 ↗</a>
+      </nav>
+
+      <div class="user-actions">
+        <button type="button" id="theme-btn" class="btn-ghost" title="切换浅色/深色主题">
+          <span class="theme-opt-dark">🌙 深色</span>
+          <span class="theme-opt-light">☀️ 浅色</span>
+        </button>
+        <div id="user-box" class="user-box">
+          <button type="button" id="open-auth-btn" class="btn-primary">登录 / 注册</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- KPI Overview Strip -->
+    <section class="stats-grid" aria-label="平台实时指标概览">
+      <article class="stat-card">
+        <span class="stat-label">开放自习室 / 场地</span>
+        <strong id="stat-spaces" class="stat-value">--</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">总计可预约席位</span>
+        <strong id="stat-seats" class="stat-value">--</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">当前有效预约</span>
+        <strong id="stat-active" class="stat-value">--</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">当前响应 Pod · 缓存状态</span>
+        <strong id="stat-pod" class="stat-value stat-mono">--</strong>
+      </article>
+    </section>
+
+    <!-- TAB 1: SPACES & BOOKING -->
+    <section id="panel-spaces" class="panel">
+      <div class="filter-bar">
+        <div class="filter-group">
+          <label for="filter-date">预约日期</label>
+          <input type="date" id="filter-date">
+        </div>
+        <div class="filter-group">
+          <label for="filter-slot">预约时段</label>
+          <select id="filter-slot">
+            <option value="08:30-11:30">上午 08:30 - 11:30</option>
+            <option value="14:00-17:00" selected>下午 14:00 - 17:00</option>
+            <option value="18:30-22:00">晚间 18:30 - 22:00</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="filter-category">场地类型</label>
+          <select id="filter-category">
+            <option value="">全部类型</option>
+            <option value="自习室">自习室</option>
+            <option value="研讨室">研讨室</option>
+            <option value="实验室">实验室</option>
+            <option value="多功能厅">多功能厅</option>
+            <option value="静音舱">静音舱</option>
+          </select>
+        </div>
+        <button type="button" id="refresh-spaces-btn" class="btn-secondary">刷新实时余量</button>
+      </div>
+
+      <div id="spaces-grid" class="spaces-grid" aria-live="polite"></div>
+    </section>
+
+    <!-- TAB 2: MY RESERVATIONS & ASYNC NOTIFICATIONS -->
+    <section id="panel-mine" class="panel" hidden>
+      <div class="two-col">
+        <div class="card-panel">
+          <div class="panel-head">
+            <h2>我的预约记录 (MySQL StatefulSet)</h2>
+            <button type="button" id="refresh-mine-btn" class="btn-ghost">刷新</button>
+          </div>
+          <div id="reservations-list" class="list-stack"></div>
+        </div>
+
+        <div class="card-panel">
+          <div class="panel-head">
+            <h2>异步事件通知流 (Redis 队列 → worker-svc)</h2>
+            <span id="worker-pod-badge" class="badge">worker-svc</span>
+          </div>
+          <div id="notifications-list" class="list-stack"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CLOUD-NATIVE DEMO & LOAD BALANCING -->
+    <section id="panel-cloud" class="panel" hidden>
+      <div class="two-col">
+        <div class="card-panel">
+          <div class="panel-head">
+            <h2>多副本负载均衡实测 (K3s ClusterIP + Traefik)</h2>
+            <button type="button" id="lb-test-btn" class="btn-primary">连发 12 次请求验证轮询</button>
+          </div>
+          <p class="muted">通过读取微服务返回的 <code>X-Pod-Name</code> 响应头，直观验证多副本 Pod 负载均衡与弹性扩容后的流量分发。</p>
+          <div id="lb-result" class="pod-bars">点击上方按钮开始实测…</div>
+        </div>
+
+        <div class="card-panel">
+          <div class="panel-head">
+            <h2>微服务健康与可观测性入口</h2>
+            <button type="button" id="health-check-btn" class="btn-secondary">探测全部微服务</button>
+          </div>
+          <ul id="health-list" class="health-list">
+            <li>点击「探测全部微服务」查看 <code>auth-svc</code> / <code>core-svc</code> / <code>worker-svc</code> 实时状态</li>
+          </ul>
+          <div class="obs-links">
+            <a href="/grafana" target="_blank" rel="noopener" class="btn-primary">打开 Grafana 实时监控大屏 ↗</a>
+            <button type="button" id="burst-cpu-btn" class="btn-secondary">发送 20 次计算压测请求 (触发 CPU 波动)</button>
+          </div>
+          <p id="stress-output" class="muted mono-small"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>IB00244《云计算与边缘计算》期末综合实践 · CampusSpace 云原生微服务平台 (Go + K3s + MySQL/Redis + Prometheus/Loki/Grafana)</span>
+  </footer>
+
+  <!-- Auth Dialog -->
+  <dialog id="auth-dialog" closedby="any" aria-labelledby="auth-dialog-title">
+    <div class="dialog-head">
+      <h1 id="auth-dialog-title">账号登录 / 注册 (auth-svc · JWT)</h1>
+      <form method="dialog"><button type="submit" class="btn-icon" aria-label="关闭">✕</button></form>
+    </div>
+    <div class="dialog-body">
+      <div class="demo-hint">
+        <span>演示账号：<code>20230001</code> / 密码：<code>123456</code></span>
+        <button type="button" id="fill-demo-btn" class="btn-ghost">一键填入</button>
+      </div>
+      <form id="auth-form" class="form-stack">
+        <label for="auth-username">学号 / 用户名</label>
+        <input id="auth-username" type="text" required autocomplete="username" placeholder="例如 20230001">
+        <label for="auth-password">密码</label>
+        <input id="auth-password" type="password" required autocomplete="current-password" placeholder="至少 4 位">
+        <label for="auth-display" id="auth-display-label" hidden>姓名（仅注册填写）</label>
+        <input id="auth-display" type="text" hidden placeholder="例如 李同学">
+        <div class="form-actions">
+          <button type="button" id="toggle-register-btn" class="btn-ghost">切换到注册新账号</button>
+          <button type="submit" id="auth-submit-btn" class="btn-primary">立即登录</button>
+        </div>
+        <p id="auth-error" class="error-text" role="alert"></p>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Booking Dialog -->
+  <dialog id="book-dialog" closedby="any" aria-labelledby="book-dialog-title">
+    <div class="dialog-head">
+      <h1 id="book-dialog-title">确认场地预约</h1>
+      <form method="dialog"><button type="submit" class="btn-icon" aria-label="关闭">✕</button></form>
+    </div>
+    <div class="dialog-body">
+      <p id="book-space-info" class="muted"></p>
+      <form id="book-form" class="form-stack">
+        <input type="hidden" id="book-space-id">
+        <label for="book-purpose">预约用途</label>
+        <input id="book-purpose" type="text" value="期末复习 / 小组课程研讨" maxlength="100" required>
+        <div class="form-actions">
+          <button type="button" id="book-cancel-btn" class="btn-ghost">取消</button>
+          <button type="submit" class="btn-primary">提交预约 (事务防超卖)</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
