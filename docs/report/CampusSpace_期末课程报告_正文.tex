@@ -45,7 +45,7 @@
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[C]{\songti\fontsize{10.5pt}{12pt}\selectfont 基于 K3s + CI/CD + 可观测性栈的校园自习室与场地预约云原生微服务平台设计与实践}
-\fancyfoot[C]{\fontsize{10.5pt}{12pt}\selectfont\thepage}
+\fancyfoot[C]{\songti\fontsize{10.5pt}{12pt}\selectfont 第\thepage 页\ 共\pageref{LastPage}页}
 \renewcommand{\headrulewidth}{0.5pt}
 \renewcommand{\footrulewidth}{0pt}
 
@@ -174,9 +174,10 @@
 \emergencystretch=1.8em
 
 % ==============================================================================
-% 正文开始（不含独立封面页与重复大标题，直接从摘要开始）
+% 正文开始（不含独立封面页与重复大标题，页码承接封面从第 2 页起算）
 % ==============================================================================
 \begin{document}
+\setcounter{page}{2}
 
 \noindent{\heiti\fontsize{12pt}{18pt}\selectfont 摘\quad 要：}%
 在高校信息化建设持续深化的背景下，图书馆自习室、研讨室及开放实验室等校园公共空间在考试周、选课季和答辩季常面临显著的突发高并发预约流量冲击。传统的单体应用部署方式普遍存在水平扩展困难、静态资源与业务耦合紧密、版本发布易引发服务中断以及运行时状态缺乏可观测性等工程痛点。围绕“假如我是云原生架构师”的课程综合实践主题，本文设计并落地了一套全栈自研、真实部署于公有云环境的云原生微服务实践平台——\textbf{CampusSpace（校园自习室与场地预约平台）}。
@@ -721,4 +722,5 @@ ENTRYPOINT ["/app/app"]
   \item[{[12]}] GitHub Inc. GitHub Actions and GitHub Container Registry Documentation[EB/OL]. [2026-12-20]. \url{https://docs.github.com/en/actions}
 \end{gbtrefs}
 
+\label{LastPage}
 \end{document}
