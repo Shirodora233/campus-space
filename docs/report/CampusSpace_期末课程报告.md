@@ -121,7 +121,7 @@ CampusSpace 平台遵循“分层解耦、控制面与数据面分离、可观�
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
 | **`web`** | Nginx Alpine + 原生 SPA | `80` | `replicas: 2` | `10m / 100m` | `16Mi / 48Mi` | 提供零外部 CDN 依赖的响应式前端界面，内置预约面板、个人通知中心与“云原生集群看板”实时探测工具。 |
 | **`auth-svc`** | Go 1.23 (`net/http`) | `8001` | `replicas: 2` | `20m / 200m` | `24Mi / 96Mi` | 负责学号注册、加盐摘要校验、HS256 JWT 签发与鉴权解析，以及基于 Redis TTL 的主动退出令牌黑名单管理。 |
-| **`core-svc`** | Go 1.23 (`net/http`) | `8002` | **HPA `2 → 6`** | `40m / 300m` | `24Mi / 128Mi` | 负责自习室/场地余量查询（20s Redis 旁路缓存）、事务级防超卖预约创建/取消、异步事件入队及 HPA 压测演示接口。 |
+| **`core-svc`** | Go 1.23 (`net/http`) | `8002` | **HPA `2 → 6`** | `40m / 300m` | `24Mi / 128Mi` | 负责自习室/场地余量查询（20s Redis 旁路缓存）、事务级防超卖预约创建/取消、异步事件入队及可控计算压测接口。 |
 | **`worker-svc`** | Go 1.23 后台协程 + HTTP | `8003` | `replicas: 2` | `15m / 150m` | `20Mi / 96Mi` | 阻塞消费 Redis `campus:events` 队列，将预约确认/取消通知异步持久化至 MySQL，记录处理 Pod 名称并暴露统计接口。 |
 
 ### 2.3 Kubernetes 命名空间隔离与网络拓扑
@@ -157,7 +157,7 @@ CampusSpace 平台遵循“分层解耦、控制面与数据面分离、可观�
 
 ### 3.1 数据库表结构设计
 
-系统启动时由公共包 `services/internal/db/db.go` 中的 `EnsureSchema()` 函数自动执行幂等建表与演示种子数据初始化（内置演示学生账号 `20230001`、管理员账号 `admin` 以及覆盖图书馆、公共教学楼 C1、B2 学院楼和学生活动中心的 8 处校园场地共 144 个可预约席位）。核心数据模型包含四张 InnoDB 业务表，表结构及关键索引设计如表 3-1 所示。
+系统启动时由公共包 `services/internal/db/db.go` 中的 `EnsureSchema()` 函数自动执行幂等建表与初始化种子数据写入（内置测试学生账号 `20230001`、管理员账号 `admin` 以及覆盖图书馆、公共教学楼 C1、B2 学院楼和学生活动中心的 8 处校园场地共 144 个可预约席位）。核心数据模型包含四张 InnoDB 业务表，表结构及关键索引设计如表 3-1 所示。
 
 **表 3-1 CampusSpace 核心数据库表结构与索引设计**
 
@@ -233,9 +233,9 @@ s.invalidateSpaceCache(r.Context(), req.ReserveDate, req.TimeSlot)
 s.publishEvent(r.Context(), map[string]any{"event_type": "reservation_created", ...})
 ```
 
-#### （3）可控计算负载接口（HPA 弹性演示）
+#### （3）可控计算负载压测接口（HPA 弹性验证）
 
-为便于在课程答辩与生产验收中稳定复现 CPU 密集型流量洪峰并验证 K3s HPA 弹性扩容机制，`core-svc` 提供了受限参数接口 `GET /api/core/stress?rounds=N`（内置安全上限 `150,000` 次连续 SHA-256 迭代哈希运算），既能快速将单 Pod CPU 利用率推高至 50% Request 阈值以上，又防止恶意参数拖垮宿主机。
+为便于在压力测试与生产验收中稳定复现 CPU 密集型流量洪峰并验证 K3s HPA 弹性扩容机制，`core-svc` 提供了受限参数接口 `GET /api/core/stress?rounds=N`（内置安全上限 `150,000` 次连续 SHA-256 迭代哈希运算），既能快速将单 Pod CPU 利用率推高至 50% Request 阈值以上，又防止恶意参数拖垮宿主机。
 
 ### 3.4 异步通知微服务（`worker-svc`）详细实现
 
@@ -247,11 +247,11 @@ s.publishEvent(r.Context(), map[string]any{"event_type": "reservation_created", 
 
 ### 3.5 前端单页应用与“云原生集群看板”设计
 
-前端应用（`services/web/`）刻意摒弃重型构建工具与外部公网 CDN 依赖，采用原生 HTML5、现代 CSS3（支持浅色/深色主题自适应及原生 `<dialog>` 模态框）与零依赖 ES6 JavaScript 构建，最终通过 `nginx:1.27-alpine` 静态托管，具备公网弱网环境毫秒级首屏加载能力。除“自习室与场地预约”和“我的预约与通知”两大业务视图外，前端专门设计了面向云原生教学与答辩演示的**“云原生集群看板”**模块：
+前端应用（`services/web/`）刻意摒弃重型构建工具与外部公网 CDN 依赖，采用原生 HTML5、现代 CSS3（支持浅色/深色主题自适应及原生 `<dialog>` 模态框）与零依赖 ES6 JavaScript 构建，最终通过 `nginx:1.27-alpine` 静态托管，具备公网弱网环境毫秒级首屏加载能力。除“自习室与场地预约”和“我的预约与通知”两大业务视图外，前端专门设计了面向集群运维观测与弹性验证的**“云原生集群看板”**模块：
 
 - **多副本负载均衡实测器**：一键并发发送 12 次健康探测请求，解析响应头 `X-Pod-Name` 并实时绘制各后端 Pod 副本的命中次数与流量占比进度条。
 - **全链路微服务健康矩阵**：同步探测 `auth-svc`、`core-svc`、`worker-svc` 健康端点，展示当前响应 Pod 实例与往返毫秒延迟。
-- **监控直达与一键负载波动触发**：内置 `/grafana` 监控大屏跳转入口与 20 次计算压测按钮，支持现场答辩时 10 秒内联动演示 Grafana QPS/CPU 实时跃升。
+- **监控直达与一键负载波动触发**：内置 `/grafana` 监控大屏跳转入口与 20 次计算压测按钮，可在 10 秒内直观触发并联动观测 Grafana 监控大屏上的 QPS 与 CPU 实时波动。
 
 ### 3.6 可观测性埋点与轻量化监控栈设计
 
@@ -282,9 +282,9 @@ s.publishEvent(r.Context(), map[string]any{"event_type": "reservation_created", 
 
 ### 4.2 线上访问地址与集群运行总览
 
-系统已完整部署并稳定对外提供服务，审阅教师与助教可通过以下公网地址直接在线体验完整业务功能与实时监控大屏：
+系统已完整部署并稳定对外提供服务，外部用户可通过以下公网地址直接在线访问系统业务功能与实时监控大屏：
 
-- **CampusSpace Web 业务门户**：`http://8.163.119.43/`（内置演示学生账号：`20230001` / 密码：`123456`，点击登录弹窗“一键填入”即可体验完整预约与异步通知流程）
+- **CampusSpace Web 业务门户**：`http://8.163.119.43/`（内置测试学生账号：`20230001` / 密码：`123456`，点击登录弹窗“一键填入”即可体验完整预约与异步通知流程）
 - **Grafana 云原生实时监控大屏**：`http://8.163.119.43/grafana/`（已开启匿名只读 `Viewer` 模式，免登录即可直接查看全部 9 块 Prometheus 与 Loki 实时监控面板）
 - **GitHub 项目源码与 CI/CD 流水线记录**：`https://github.com/Shirodora233/campus-space`
 
@@ -305,7 +305,7 @@ s.publishEvent(r.Context(), map[string]any{"event_type": "reservation_created", 
   <br>
   <b>图 4-2 CampusSpace 线上自习室与场地预约门户实景截图（http://8.163.119.43/）</b>
   <br>
-  <sub>注：演示账号 20230001 登录后实测截图，顶部指标卡实时回显响应 Pod（core-svc-7bc486ddb9-46d84）及缓存状态。</sub>
+  <sub>注：测试账号 20230001 登录后实测截图，顶部指标卡实时回显响应 Pod（core-svc-7bc486ddb9-46d84）及缓存状态。</sub>
 </div>
 
 <div align="center">
