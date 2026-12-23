@@ -459,26 +459,26 @@ ENTRYPOINT ["/app/app"]
 
 ## 6. 参考文献
 
-[1] Cloud Native Computing Foundation. CNCF Cloud Native Definition v1.1 [EB/OL]. (2024-06-11) [2026-12-20]. https://github.com/cncf/toc/blob/main/DEFINITION.md.
+[1] Cloud Native Computing Foundation. CNCF Cloud Native Definition v1.1[EB/OL]. (2024-06-11)[2026-12-20]. https://github.com/cncf/toc/blob/main/DEFINITION.md
 
-[2] Rancher Labs / SUSE. K3s — Lightweight Kubernetes Documentation [EB/OL]. [2026-12-20]. https://docs.k3s.io/.
+[2] Rancher Labs, SUSE. K3s: Lightweight Kubernetes Documentation[EB/OL]. [2026-12-20]. https://docs.k3s.io/
 
-[3] Grafana Labs. Grafana Loki Architecture and Indexing Documentation [EB/OL]. [2026-12-20]. https://grafana.com/docs/loki/latest/get-started/architecture/.
+[3] Grafana Labs. Grafana Loki Architecture and Indexing Documentation[EB/OL]. [2026-12-20]. https://grafana.com/docs/loki/latest/get-started/architecture/
 
-[4] WIGGINS A. The Twelve-Factor App [EB/OL]. [2026-12-20]. https://12factor.net/.
+[4] WIGGINS A. The Twelve-Factor App[EB/OL]. [2026-12-20]. https://12factor.net/
 
-[5] CAO W, LIU Z, WANG P, et al. PolarFS: an ultra-low latency and failure resilient distributed file system for shared storage cloud database [J]. Proceedings of the VLDB Endowment, 2018, 11(12): 1849-1862.
+[5] CAO W, LIU Z, WANG P, et al. PolarFS: an ultra-low latency and failure resilient distributed file system for shared storage cloud database[J]. Proceedings of the VLDB Endowment, 2018, 11(12): 1849-1862.
 
-[6] BURNS B, BEDA J, HIGHTOWER K, et al. Kubernetes: Up and Running: Dive into the Future of Infrastructure [M]. 3rd ed. Sebastopol: O'Reilly Media, 2022.
+[6] BURNS B, BEDA J, HIGHTOWER K, et al. Kubernetes: Up and Running[M]. 3rd ed. Sebastopol: O'Reilly Media, 2022.
 
-[7] NEWMAN S. Building Microservices: Designing Fine-Grained Systems [M]. 2nd ed. Sebastopol: O'Reilly Media, 2021.
+[7] NEWMAN S. Building Microservices: Designing Fine-Grained Systems[M]. 2nd ed. Sebastopol: O'Reilly Media, 2021.
 
-[8] Kubernetes Authors. Horizontal Pod Autoscaling (autoscaling/v2) Official Documentation [EB/OL]. [2026-12-20]. https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/.
+[8] Kubernetes Authors. Horizontal Pod Autoscaling (autoscaling/v2) Official Documentation[EB/OL]. [2026-12-20]. https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/
 
-[9] Prometheus Authors. Prometheus Monitoring System and Time Series Database Documentation [EB/OL]. [2026-12-20]. https://prometheus.io/docs/introduction/overview/.
+[9] Prometheus Authors. Prometheus Monitoring System and Time Series Database Documentation[EB/OL]. [2026-12-20]. https://prometheus.io/docs/introduction/overview/
 
-[10] Traefik Labs. Traefik Proxy Kubernetes Ingress Provider Documentation [EB/OL]. [2026-12-20]. https://doc.traefik.io/traefik/providers/kubernetes-ingress/.
+[10] Traefik Labs. Traefik Proxy Kubernetes Ingress Provider Documentation[EB/OL]. [2026-12-20]. https://doc.traefik.io/traefik/providers/kubernetes-ingress/
 
-[11] Docker Inc. Multi-stage builds — Optimize Dockerfiles for Production [EB/OL]. [2026-12-20]. https://docs.docker.com/build/building/multi-stage/.
+[11] Docker Inc. Multi-stage builds: Optimize Dockerfiles for Production[EB/OL]. [2026-12-20]. https://docs.docker.com/build/building/multi-stage/
 
-[12] GitHub Inc. GitHub Actions and GitHub Container Registry Documentation [EB/OL]. [2026-12-20]. https://docs.github.com/en/actions.
+[12] GitHub Inc. GitHub Actions and GitHub Container Registry Documentation[EB/OL]. [2026-12-20]. https://docs.github.com/en/actions

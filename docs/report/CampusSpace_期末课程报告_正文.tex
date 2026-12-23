@@ -87,8 +87,9 @@
 \usepackage{url}
 \usepackage[hidelinks,breaklinks=true]{hyperref}
 
-% 仅允许在斜杠、连字符、点号、下划线等合理位置断行，绝不把 https:// 拆成 http + s://
+% 仅允许在斜杠、连字符、点号、下划线等合理位置断行，禁止在冒号处把 https:// 拆开
 \def\UrlBreaks{\do\/\do-\do.\do\_\do?\do=\do&}
+\def\UrlBigBreaks{\do\/}
 
 % 图表按章节编号：图 2-1、表 1-1，居中对齐，清晰标题
 \counterwithin{figure}{section}
@@ -149,16 +150,20 @@
   belowskip=7pt
 }
 
-% 参考文献悬挂缩进环境（GB/T 7714-2015）
+% 参考文献悬挂缩进环境（GB/T 7714-2015：标签右对齐、续行与首行正文严格对齐、左对齐防拉大间距、URL 与正文同字体）
 \newenvironment{gbtrefs}{%
   \begin{list}{}{%
-    \setlength{\leftmargin}{2.2em}%
-    \setlength{\itemindent}{-2.2em}%
+    \settowidth{\labelwidth}{[12]}%
+    \setlength{\labelsep}{0.55em}%
+    \setlength{\leftmargin}{\dimexpr\labelwidth+\labelsep\relax}%
+    \setlength{\itemindent}{0pt}%
     \setlength{\itemsep}{3pt}%
     \setlength{\parsep}{0pt}%
     \setlength{\topsep}{4pt}%
   }%
   \fontsize{10.5pt}{15.5pt}\selectfont
+  \raggedright
+  \urlstyle{rm}%
 }{\end{list}}
 
 % 行内代码快捷命令（obeyspaces 已开启，保留空格且允许在路径/点号处合理断行）
@@ -169,17 +174,9 @@
 \emergencystretch=1.8em
 
 % ==============================================================================
-% 正文开始（不含独立封面页）
+% 正文开始（不含独立封面页与重复大标题，直接从摘要开始）
 % ==============================================================================
 \begin{document}
-
-% ---------- 报告大标题与摘要 ----------
-\begin{center}
-  {\heiti\fontsize{20pt}{28pt}\selectfont 云计算综合实践报告\par}
-  \vspace{4pt}
-  {\heiti\fontsize{15pt}{22pt}\selectfont 基于 K3s + CI/CD + 可观测性栈的校园自习室与场地预约云原生微服务平台设计与实践（CampusSpace）\par}
-\end{center}
-\vspace{8pt}
 
 \noindent{\heiti\fontsize{12pt}{18pt}\selectfont 摘\quad 要：}%
 在高校信息化建设持续深化的背景下，图书馆自习室、研讨室及开放实验室等校园公共空间在考试周、选课季和答辩季常面临显著的突发高并发预约流量冲击。传统的单体应用部署方式普遍存在水平扩展困难、静态资源与业务耦合紧密、版本发布易引发服务中断以及运行时状态缺乏可观测性等工程痛点。围绕“假如我是云原生架构师”的课程综合实践主题，本文设计并落地了一套全栈自研、真实部署于公有云环境的云原生微服务实践平台——\textbf{CampusSpace（校园自习室与场地预约平台）}。
@@ -710,18 +707,18 @@ ENTRYPOINT ["/app/app"]
 \section{参考文献}
 
 \begin{gbtrefs}
-  \item[{[1]}] Cloud Native Computing Foundation. CNCF Cloud Native Definition v1.1 [EB/OL]. (2024-06-11) [2026-12-20]. \url{https://github.com/cncf/toc/blob/main/DEFINITION.md}.
-  \item[{[2]}] Rancher Labs / SUSE. K3s — Lightweight Kubernetes Documentation [EB/OL]. [2026-12-20]. \url{https://docs.k3s.io/}.
-  \item[{[3]}] Grafana Labs. Grafana Loki Architecture and Indexing Documentation [EB/OL]. [2026-12-20]. \url{https://grafana.com/docs/loki/latest/get-started/architecture/}.
-  \item[{[4]}] WIGGINS A. The Twelve-Factor App [EB/OL]. [2026-12-20]. \url{https://12factor.net/}.
-  \item[{[5]}] CAO W, LIU Z, WANG P, et al. PolarFS: an ultra-low latency and failure resilient distributed file system for shared storage cloud database [J]. Proceedings of the VLDB Endowment, 2018, 11(12): 1849-1862.
-  \item[{[6]}] BURNS B, BEDA J, HIGHTOWER K, et al. Kubernetes: Up and Running: Dive into the Future of Infrastructure [M]. 3rd ed. Sebastopol: O'Reilly Media, 2022.
-  \item[{[7]}] NEWMAN S. Building Microservices: Designing Fine-Grained Systems [M]. 2nd ed. Sebastopol: O'Reilly Media, 2021.
-  \item[{[8]}] Kubernetes Authors. Horizontal Pod Autoscaling (autoscaling/v2) Official Documentation [EB/OL]. [2026-12-20]. \url{https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/}.
-  \item[{[9]}] Prometheus Authors. Prometheus Monitoring System and Time Series Database Documentation [EB/OL]. [2026-12-20]. \url{https://prometheus.io/docs/introduction/overview/}.
-  \item[{[10]}] Traefik Labs. Traefik Proxy Kubernetes Ingress Provider Documentation [EB/OL]. [2026-12-20]. \url{https://doc.traefik.io/traefik/providers/kubernetes-ingress/}.
-  \item[{[11]}] Docker Inc. Multi-stage builds — Optimize Dockerfiles for Production [EB/OL]. [2026-12-20]. \url{https://docs.docker.com/build/building/multi-stage/}.
-  \item[{[12]}] GitHub Inc. GitHub Actions and GitHub Container Registry Documentation [EB/OL]. [2026-12-20]. \url{https://docs.github.com/en/actions}.
+  \item[{[1]}] Cloud Native Computing Foundation. CNCF Cloud Native Definition v1.1[EB/OL]. (2024-06-11)[2026-12-20]. \url{https://github.com/cncf/toc/blob/main/DEFINITION.md}
+  \item[{[2]}] Rancher Labs, SUSE. K3s: Lightweight Kubernetes Documentation[EB/OL]. [2026-12-20]. \url{https://docs.k3s.io/}
+  \item[{[3]}] Grafana Labs. Grafana Loki Architecture and Indexing Documentation[EB/OL]. [2026-12-20]. \url{https://grafana.com/docs/loki/latest/get-started/architecture/}
+  \item[{[4]}] WIGGINS A. The Twelve-Factor App[EB/OL]. [2026-12-20]. \url{https://12factor.net/}
+  \item[{[5]}] CAO W, LIU Z, WANG P, et al. PolarFS: an ultra-low latency and failure resilient distributed file system for shared storage cloud database[J]. Proceedings of the VLDB Endowment, 2018, 11(12): 1849-1862.
+  \item[{[6]}] BURNS B, BEDA J, HIGHTOWER K, et al. Kubernetes: Up and Running[M]. 3rd ed. Sebastopol: O'Reilly Media, 2022.
+  \item[{[7]}] NEWMAN S. Building Microservices: Designing Fine-Grained Systems[M]. 2nd ed. Sebastopol: O'Reilly Media, 2021.
+  \item[{[8]}] Kubernetes Authors. Horizontal Pod Autoscaling (autoscaling/v2) Official Documentation[EB/OL]. [2026-12-20]. \url{https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/}
+  \item[{[9]}] Prometheus Authors. Prometheus Monitoring System and Time Series Database Documentation[EB/OL]. [2026-12-20]. \url{https://prometheus.io/docs/introduction/overview/}
+  \item[{[10]}] Traefik Labs. Traefik Proxy Kubernetes Ingress Provider Documentation[EB/OL]. [2026-12-20]. \url{https://doc.traefik.io/traefik/providers/kubernetes-ingress/}
+  \item[{[11]}] Docker Inc. Multi-stage builds: Optimize Dockerfiles for Production[EB/OL]. [2026-12-20]. \url{https://docs.docker.com/build/building/multi-stage/}
+  \item[{[12]}] GitHub Inc. GitHub Actions and GitHub Container Registry Documentation[EB/OL]. [2026-12-20]. \url{https://docs.github.com/en/actions}
 \end{gbtrefs}
 
 \end{document}
